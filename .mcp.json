@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "unreal-mcp": {
+      "type": "http",
+      "url": "http://127.0.0.1:18959/mcp"
+    },
+    "rider-mcp": {
+      "type": "http",
+      "url": "http://127.0.0.1:64698/stream"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.7",
+	"EngineAssociation": "5.9",
 	"Category": "",
 	"Description": "",
 	"Modules": [
@@ -37,10 +37,6 @@
 		},
 		{
 			"Name": "CombatForge",
-			"Enabled": true
-		},
-		{
-			"Name": "WindowsDualsense_ds5w",
 			"Enabled": true
 		},
 		{

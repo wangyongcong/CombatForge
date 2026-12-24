@@ -1,30 +1,69 @@
-# Unreal Engine build artifacts
+# Unreal Engine generated folders
 Binaries/
 DerivedDataCache/
 Intermediate/
 Saved/
 
-# IDE and editor settings
+# Unreal local build helpers
+Build/*
+!Build/**/*.ico
+!Build/**/*.png
+!Build/**/*.icns
+!Build/**/*.bmp
+!Build/**/*.txt
+!Build/**/*.xml
+
+# Generated project and IDE files
 .idea/
 .vs/
+.vscode/
+*.sln
+*.slnx
+*.vcxproj
+*.vcxproj.*
+*.xcodeproj
+*.xcworkspace
 *.VC.db
 *.VC.opendb
+*.opensdf
+*.sdf
 *.suo
 *.user
 *.userosscache
 *.sln.docstates
-
-# JetBrains / ReSharper local files
 *.DotSettings.user
+
+# Compiled objects and binaries
+*.obj
+*.o
+*.so
+*.dll
+*.exe
+*.pdb
+*.lib
+*.exp
+*.dmp
 
 # Build and tool caches
 .dotnet_cli/
+/.cache/
+
+# Local agent workspaces and links (keep .agents/knowledge and .agents/skills tracked)
+/.agents/*
+!/.agents/knowledge/
+!/.agents/skills/
+/.claude/
+/.codex/
+/.gemini/
 
 # Logs and temp files
 *.log
 *.tmp
 *.temp
+*.cache
+crashinfo--*
 
 # OS-generated files
 Thumbs.db
 Desktop.ini
+.DS_Store
