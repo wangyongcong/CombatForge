@@ -22,7 +22,7 @@ public class CombatSystem : ModuleRules
 			"Slate"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Landscape" });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"CombatSystem",
