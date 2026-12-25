@@ -1,0 +1,42 @@
+{
+	"FileVersion": 3,
+	"Version": 2,
+	"VersionName": "2.10.20",
+	"FriendlyName": "Next-Gen Gamepad Middleware v2",
+	"Description": "Seamless PC and Console integration for PS5 (DualSense) and PS4 (DualShock) controllers in Unreal Engine. Built on a decoupled C++20 architecture, allowing zero-friction injection of official SDKs.",
+	"Category": "Input Devices",
+	"CreatedBy": "valoto.games",
+	"CreatedByURL": "https://unreal-dualsense-pro.valoto.games",
+	"DocsURL": "https://github.com/valotogames/Unreal-Dualsense-Pro-Docs/wiki",
+	"MarketplaceURL": "",
+	"SupportURL": "https://discord.gg/ZC444Rcc9s",
+	"EngineVersion": "5.9.0",
+	"CanContainContent": false,
+	"Installed": true,
+	"RequiresBuildPlatform": true,
+	"SupportedTargetPlatforms": [
+		"Win64",
+		"Wasm"
+	],
+	"Modules": [
+		{
+			"Name": "GamepadMiddleware",
+			"Type": "Runtime",
+			"LoadingPhase": "PreDefault"
+		},
+		{
+			"Name": "GamepadMiddlewareEditor",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
+		}
+	],
+	"PostBuildSteps": 
+	{
+		"Win64": [
+			"if not exist \"$(PluginDir)\\Binaries\\ThirdParty\\GCCoreRuntime\\Win64\\dev\" mkdir \"$(PluginDir)\\Binaries\\ThirdParty\\GCCoreRuntime\\Win64\\dev\"",
+			"if not exist \"$(PluginDir)\\Binaries\\ThirdParty\\GCCoreRuntime\\Win64\\prod\" mkdir \"$(PluginDir)\\Binaries\\ThirdParty\\GCCoreRuntime\\Win64\\prod\"",
+			"copy /Y \"$(PluginDir)\\Source\\ThirdParty\\GCCoreRuntime\\Platforms\\Win64\\GamepadCore-windows-x64-dev\\bin\\GamepadCore.dll\" \"$(PluginDir)\\Binaries\\ThirdParty\\GCCoreRuntime\\Win64\\dev\\GamepadCore.dll\"",
+			"copy /Y \"$(PluginDir)\\Source\\ThirdParty\\GCCoreRuntime\\Platforms\\Win64\\GamepadCore-windows-x64-prod\\bin\\GamepadCore.dll\" \"$(PluginDir)\\Binaries\\ThirdParty\\GCCoreRuntime\\Win64\\prod\\GamepadCore.dll\""
+		]
+	}
+}
