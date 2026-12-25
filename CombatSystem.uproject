@@ -40,6 +40,26 @@
 			"Enabled": true
 		},
 		{
+			"Name": "MeleeTrace",
+			"Enabled": true
+		},
+		{
+			"Name": "GameplayMessageRouter",
+			"Enabled": true
+		},
+		{
+			"Name": "MotionWarping",
+			"Enabled": true
+		},
+		{
+			"Name": "Chooser",
+			"Enabled": true
+		},
+		{
+			"Name": "EngineCameras",
+			"Enabled": true
+		},
+		{
 			"Name": "TestFramework",
 			"Enabled": true
 		},
