@@ -10,6 +10,7 @@ public class CombatForge : ModuleRules
 		{
 			"Core",
 			"CoreUObject",
+			"DeveloperSettings",
 			"Engine",
 			"UMG",
 			"EnhancedInput",

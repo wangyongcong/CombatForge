@@ -5,7 +5,7 @@
 #include "Framework/CombatForgeCharacter.h"
 #include "EnhancedInputComponent.h"
 #include "InputAction.h"
-#include "Framework/CombatForgeGameplayTags.h"
+#include "Common/CombatForgeGameplayTags.h"
 
 UCombatForgeActionInput::UCombatForgeActionInput()
 {
