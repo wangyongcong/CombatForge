@@ -5,7 +5,7 @@
 #include "CoreMinimal.h"
 #include "Input/CombatForgeInputTypes.h"
 
-class COMBATFORGE_API FCombatForgetInputBuffer
+class COMBATFORGE_API FCombatForgeInputBuffer
 {
 public:
 	void Configure(const FCombatForgeInputRuntimeSettings& InSettings, const TArray<FCombatForgeCommand>& InCommands);

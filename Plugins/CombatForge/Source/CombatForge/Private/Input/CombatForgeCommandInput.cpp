@@ -8,7 +8,6 @@
 #include "InputAction.h"
 #include "InputActionValue.h"
 
-
 UCombatForgeCommandInput::UCombatForgeCommandInput()
 {
 	PrimaryComponentTick.bCanEverTick = true;
@@ -62,6 +61,7 @@ void UCombatForgeCommandInput::BindEnhancedInput(UEnhancedInputComponent* Enhanc
 		{
 			EnhancedInputComponent->BindAction(Binding.InputAction.Get(), ETriggerEvent::Started, this, &UCombatForgeCommandInput::HandleInputStarted);
 			EnhancedInputComponent->BindAction(Binding.InputAction.Get(), ETriggerEvent::Completed, this, &UCombatForgeCommandInput::HandleInputCompleted);
+			EnhancedInputComponent->BindAction(Binding.InputAction.Get(), ETriggerEvent::Canceled, this, &UCombatForgeCommandInput::HandleInputCompleted);
 		}
 	}
 
@@ -89,27 +89,16 @@ void UCombatForgeCommandInput::BeginPlay()
 	InitializeRuntime();
 }
 
-void UCombatForgeCommandInput::TickComponent(float DeltaTime, enum ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
-{
-	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-
-	const int32 StepMs = FMath::Max(1, FixedStepMs);
-	AccumulatorMs += static_cast<double>(DeltaTime) * 1000.0;
-	while (AccumulatorMs >= static_cast<double>(StepMs))
-	{
-		StepSimulation();
-		AccumulatorMs -= static_cast<double>(StepMs);
-	}
-}
-
 void UCombatForgeCommandInput::InitializeRuntime()
 {
-	AccumulatorMs = 0.0;
+	AccumulatorSeconds = 0.0;
 	CurrentDirectionalValue = FVector2D::ZeroVector;
 	CurrentButtonStateBits = 0;
+	PressedSinceLastStepBits = 0;
 	if (CommandConfig != nullptr)
 	{
 		InputBuffer.Configure(CommandConfig->RuntimeSettings, CommandConfig->Commands);
+		StepSeconds = 1.0 / FMath::Max(1, CommandConfig->RuntimeSettings.StepsPerSecond);
 	}
 	ResetInputLogger();
 }
@@ -120,6 +109,7 @@ void UCombatForgeCommandInput::HandleInputStarted(const FInputActionInstance& Ac
 	if (TryResolveTokenForAction(ActionInstance.GetSourceAction(), Token))
 	{
 		CurrentButtonStateBits |= static_cast<uint16>(Token);
+		PressedSinceLastStepBits |= static_cast<uint16>(Token);
 	}
 }
 
@@ -161,23 +151,26 @@ bool UCombatForgeCommandInput::TryResolveTokenForAction(const UInputAction* Inpu
 	return false;
 }
 
-void UCombatForgeCommandInput::StepSimulation()
+void UCombatForgeCommandInput::StepInput()
 {
-	const uint16 NewStateBits = static_cast<uint16>((CurrentButtonStateBits & static_cast<uint16>(~CombatForgeInput::DirectionMask)) | QuantizeDirectionBits());
+	// A tap pressed and released between two steps reads as held for exactly this step.
+	const uint16 ButtonBits = static_cast<uint16>(CurrentButtonStateBits | PressedSinceLastStepBits);
+	PressedSinceLastStepBits = 0;
+
+	const uint16 NewStateBits = static_cast<uint16>((ButtonBits & static_cast<uint16>(~CombatForgeInput::DirectionMask)) | QuantizeDirectionBits());
 	const bool bStateChanged = InputBuffer.Tick(NewStateBits, CurrentInputCommands);
 
 	if (bStateChanged || !CurrentInputCommands.IsEmpty())
 	{
 		OnCommand.Broadcast(CurrentInputCommands);
 		
-		if (OnInputEvent.IsBound())
+		// Commands completed by the same step are alternative readings of one input, best match first.
+		const uint32 InputId = AllocateInputId();
+		for (const FCombatForgeCommand* Command : CurrentInputCommands)
 		{
-			for (const FCombatForgeCommand* Command : CurrentInputCommands)
+			if (Command->EventTag.IsValid())
 			{
-				if (Command->EventTag.IsValid())
-				{
-					EmitInputEvent(Command->EventTag);
-				}
+				EmitInputEvent(Command->EventTag, Command->BufferFrames, InputId);
 			}
 		}
 

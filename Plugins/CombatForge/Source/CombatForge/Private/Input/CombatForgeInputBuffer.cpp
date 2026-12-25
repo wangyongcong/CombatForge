@@ -16,6 +16,9 @@ namespace
 		static_cast<uint16>(ECombatForgeInputToken::Forward) |
 		static_cast<uint16>(ECombatForgeInputToken::Back);
 
+	/** Token ages saturate here; wrapping would flip a long hold into a release. */
+	static constexpr int32 MaxTokenAge = TNumericLimits<int16>::Max();
+
 	static FString FormatStateBitsForLog(uint16 StateBits)
 	{
 		const uint16 NormalizedBits = CombatForgeInput::NormalizeStateBits(StateBits);
@@ -145,7 +148,7 @@ namespace
 	}
 }
 
-void FCombatForgetInputBuffer::Configure(const FCombatForgeInputRuntimeSettings& InSettings, const TArray<FCombatForgeCommand>& InCommands)
+void FCombatForgeInputBuffer::Configure(const FCombatForgeInputRuntimeSettings& InSettings, const TArray<FCombatForgeCommand>& InCommands)
 {
 	Settings = InSettings;
 	Commands = InCommands;
@@ -166,7 +169,7 @@ void FCombatForgetInputBuffer::Configure(const FCombatForgeInputRuntimeSettings&
 	CommandRuntimeStates.SetNum(Commands.Num());
 }
 
-void FCombatForgetInputBuffer::ResetRuntimeState()
+void FCombatForgeInputBuffer::ResetRuntimeState()
 {
 	Storage.Reset();
 	Storage.SetNum(FMath::Max(1, Settings.BufferCapacity));
@@ -184,11 +187,17 @@ void FCombatForgetInputBuffer::ResetRuntimeState()
 	}
 }
 
-bool FCombatForgetInputBuffer::Tick(uint16 StateBits, TArray<const FCombatForgeCommand*>& OutCommands)
+bool FCombatForgeInputBuffer::Tick(uint16 StateBits, TArray<const FCombatForgeCommand*>& OutCommands)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("CombatForge.InputBuffer.Tick");
 
 	OutCommands.Reset();
+	if (Storage.IsEmpty())
+	{
+		// Configure has not run, so there is nothing to record against and no commands to match.
+		return false;
+	}
+
 	++CurrentTick;
 	StateBits = CombatForgeInput::NormalizeStateBits(StateBits);
 
@@ -221,11 +230,15 @@ bool FCombatForgetInputBuffer::Tick(uint16 StateBits, TArray<const FCombatForgeC
 		const bool bIsDown = (StateBits & BitMask) != 0;
 		if (bIsDown)
 		{
-			TokenState.Age = TokenState.PreviousAge > 0 ? static_cast<int16>(TokenState.PreviousAge + 1) : 1;
+			TokenState.Age = TokenState.PreviousAge > 0
+				? static_cast<int16>(FMath::Min(TokenState.PreviousAge + 1, MaxTokenAge))
+				: 1;
 		}
 		else
 		{
-			TokenState.Age = TokenState.PreviousAge < 0 ? static_cast<int16>(TokenState.PreviousAge - 1) : -1;
+			TokenState.Age = TokenState.PreviousAge < 0
+				? static_cast<int16>(FMath::Max(TokenState.PreviousAge - 1, -MaxTokenAge))
+				: -1;
 		}
 	}
 
@@ -234,7 +247,7 @@ bool FCombatForgetInputBuffer::Tick(uint16 StateBits, TArray<const FCombatForgeC
 	return bStateChanged;
 }
 
-void FCombatForgetInputBuffer::GetBufferedStates(TArray<uint16>& OutStates) const
+void FCombatForgeInputBuffer::GetBufferedStates(TArray<uint16>& OutStates) const
 {
 	OutStates.Reset();
 	OutStates.Reserve(Count);
@@ -244,7 +257,7 @@ void FCombatForgetInputBuffer::GetBufferedStates(TArray<uint16>& OutStates) cons
 	}
 }
 
-void FCombatForgetInputBuffer::SolveCommands(bool bStateChanged, TArray<const FCombatForgeCommand*>& OutCommands)
+void FCombatForgeInputBuffer::SolveCommands(bool bStateChanged, TArray<const FCombatForgeCommand*>& OutCommands)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("CombatForge.InputBuffer.SolveCommands");
 
@@ -260,11 +273,11 @@ void FCombatForgetInputBuffer::SolveCommands(bool bStateChanged, TArray<const FC
 
 	OutCommands.Sort([](const FCombatForgeCommand& A, const FCombatForgeCommand& B)
 	{
-		return FCombatForgetInputBuffer::IsCommandHigherPriority(A, B);
+		return FCombatForgeInputBuffer::IsCommandHigherPriority(A, B);
 	});
 }
 
-bool FCombatForgetInputBuffer::TryAdvanceCommand(const FCombatForgeCommand& Command, FCommandRuntimeState& RuntimeState, bool bStateChanged)
+bool FCombatForgeInputBuffer::TryAdvanceCommand(const FCombatForgeCommand& Command, FCommandRuntimeState& RuntimeState, bool bStateChanged)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("CombatForge.InputBuffer.TryAdvanceCommand");
 
@@ -373,7 +386,7 @@ bool FCombatForgetInputBuffer::TryAdvanceCommand(const FCombatForgeCommand& Comm
 	return false;
 }
 
-void FCombatForgetInputBuffer::ResetCommandRuntimeState(FCommandRuntimeState& RuntimeState) const
+void FCombatForgeInputBuffer::ResetCommandRuntimeState(FCommandRuntimeState& RuntimeState) const
 {
 	RuntimeState.NextStepIndex = 0;
 	RuntimeState.SequenceStartTick = INDEX_NONE;
@@ -382,7 +395,7 @@ void FCombatForgetInputBuffer::ResetCommandRuntimeState(FCommandRuntimeState& Ru
 	RuntimeState.bLatchedComplete = false;
 }
 
-bool FCombatForgetInputBuffer::IsCommandHigherPriority(const FCombatForgeCommand& A, const FCombatForgeCommand& B)
+bool FCombatForgeInputBuffer::IsCommandHigherPriority(const FCombatForgeCommand& A, const FCombatForgeCommand& B)
 {
 	if (A.Priority != B.Priority)
 	{
@@ -395,7 +408,7 @@ bool FCombatForgetInputBuffer::IsCommandHigherPriority(const FCombatForgeCommand
 	return A.Id < B.Id;
 }
 
-uint16 FCombatForgetInputBuffer::GetStateAtLogicalIndex(int32 LogicalIndex) const
+uint16 FCombatForgeInputBuffer::GetStateAtLogicalIndex(int32 LogicalIndex) const
 {
 	if (LogicalIndex < 0 || LogicalIndex >= Count || Storage.Num() == 0)
 	{
@@ -404,7 +417,7 @@ uint16 FCombatForgetInputBuffer::GetStateAtLogicalIndex(int32 LogicalIndex) cons
 	return Storage[(Head + LogicalIndex) % Storage.Num()];
 }
 
-int32 FCombatForgetInputBuffer::GetMinimumHeldTicks(int32 Mask) const
+int32 FCombatForgeInputBuffer::GetMinimumHeldTicks(int32 Mask) const
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("CombatForge.InputBuffer.GetMinimumHeldTicks");
 
@@ -432,7 +445,7 @@ int32 FCombatForgetInputBuffer::GetMinimumHeldTicks(int32 Mask) const
 	return MinimumHeldTicks == TNumericLimits<int32>::Max() ? 0 : MinimumHeldTicks;
 }
 
-int32 FCombatForgetInputBuffer::GetMinimumPreviousHeldTicks(int32 Mask) const
+int32 FCombatForgeInputBuffer::GetMinimumPreviousHeldTicks(int32 Mask) const
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE_STR("CombatForge.InputBuffer.GetMinimumPreviousHeldTicks");
 
@@ -460,7 +473,7 @@ int32 FCombatForgetInputBuffer::GetMinimumPreviousHeldTicks(int32 Mask) const
 	return MinimumHeldTicks == TNumericLimits<int32>::Max() ? 0 : MinimumHeldTicks;
 }
 
-bool FCombatForgetInputBuffer::MatchesElementState(uint16 StateBits, int32 RequiredMask, int32 AcceptedMask)
+bool FCombatForgeInputBuffer::MatchesElementState(uint16 StateBits, int32 RequiredMask, int32 AcceptedMask)
 {
 	checkSlow(StateBits == CombatForgeInput::NormalizeStateBits(StateBits));
 	if ((static_cast<int32>(StateBits) & RequiredMask) != RequiredMask)
@@ -480,7 +493,7 @@ bool FCombatForgetInputBuffer::MatchesElementState(uint16 StateBits, int32 Requi
 	return (ExtraDirections & static_cast<uint16>(~AcceptedDirections)) == 0;
 }
 
-bool FCombatForgetInputBuffer::MatchesHeldElement(const FCombatForgeCommandElement& Element) const
+bool FCombatForgeInputBuffer::MatchesHeldElement(const FCombatForgeCommandElement& Element) const
 {
 	if (!MatchesHeldElementState(CurrentStateBits, Element.RequiredMask, Element.AcceptedMask))
 	{
@@ -493,7 +506,7 @@ bool FCombatForgetInputBuffer::MatchesHeldElement(const FCombatForgeCommandEleme
 	return true;
 }
 
-bool FCombatForgetInputBuffer::MatchesPressElement(const FCombatForgeCommandElement& Element, bool bStateChanged) const
+bool FCombatForgeInputBuffer::MatchesPressElement(const FCombatForgeCommandElement& Element, bool bStateChanged) const
 {
 	if (!bStateChanged)
 	{
@@ -513,7 +526,7 @@ bool FCombatForgetInputBuffer::MatchesPressElement(const FCombatForgeCommandElem
 	return !MatchesElementState(PreviousStateBits, Element.RequiredMask, Element.AcceptedMask);
 }
 
-bool FCombatForgetInputBuffer::MatchesReleaseElement(const FCombatForgeCommandElement& Element, bool bStateChanged) const
+bool FCombatForgeInputBuffer::MatchesReleaseElement(const FCombatForgeCommandElement& Element, bool bStateChanged) const
 {
 	if (!bStateChanged)
 	{
@@ -540,7 +553,7 @@ bool FCombatForgetInputBuffer::MatchesReleaseElement(const FCombatForgeCommandEl
 	return true;
 }
 
-bool FCombatForgetInputBuffer::MatchesElementOnCurrentTick(const FCombatForgeCommandElement& Element, bool bStateChanged) const
+bool FCombatForgeInputBuffer::MatchesElementOnCurrentTick(const FCombatForgeCommandElement& Element, bool bStateChanged) const
 {
 	switch (Element.MatchKind)
 	{

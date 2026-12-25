@@ -27,15 +27,11 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
-	bool EmitBoundInputEvent(const UInputAction* InputAction);
+	bool EmitBoundInputEvent(const UInputAction* InputAction, FGameplayTag FCombatForgeInputTagBinding::* EventTag);
 
 	UPROPERTY(BlueprintReadOnly, Category = "Combat|Input")
 	TObjectPtr<ACombatForgeCharacter> OwnerCharacter;
 	
-public:
-	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
-	                           FActorComponentTickFunction* ThisTickFunction) override;
-
 public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat|Input")
 	TArray<FCombatForgeInputTagBinding> InputDirectionBindings;
@@ -47,8 +43,6 @@ private:
 	void HandleInputMove(const FInputActionValue& Value);
 	void HandleInputLook(const FInputActionValue& Value);
 	void HandleInputAction(const FInputActionInstance& ActionInstance);
-
-private:
-	double AccumulatorMs = 0.0;
-	uint32 CurrentFrame = 0;
+	void HandleInputCompleted(const FInputActionInstance& ActionInstance);
+	void HandleInputCanceled(const FInputActionInstance& ActionInstance);
 };

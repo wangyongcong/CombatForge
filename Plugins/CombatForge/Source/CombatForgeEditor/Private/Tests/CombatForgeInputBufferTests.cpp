@@ -1,12 +1,18 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Input/CombatForgeInputBuffer.h"
+#include "Common/CombatForgeGameplayTags.h"
 #include "Input/CombatForgeCommandCompiler.h"
 #include "Input/CombatForgeCommandConfig.h"
 #include "Input/CombatForgeActionInput.h"
 #include "Input/CombatForgeCommandInput.h"
+#include "Input/CombatForgeInputTextLogger.h"
+#include "EnhancedInputComponent.h"
+#include "GameFramework/Actor.h"
 #include "GameplayTagsManager.h"
+#include "InputAction.h"
 #include "Misc/AutomationTest.h"
+#include "Tests/AutomationCommon.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -25,7 +31,7 @@ namespace CombatForgeInputTestHelpers
 		static_cast<uint16>(ECombatForgeInputToken::Up) |
 		static_cast<uint16>(ECombatForgeInputToken::Back);
 
-	static void TickState(FCombatForgetInputBuffer& InputBuffer, uint16 StateBits, TArray<const FCombatForgeCommand*>& OutCommands)
+	static void TickState(FCombatForgeInputBuffer& InputBuffer, uint16 StateBits, TArray<const FCombatForgeCommand*>& OutCommands)
 	{
 		InputBuffer.Tick(StateBits, OutCommands);
 	}
@@ -192,10 +198,9 @@ bool FCombatForgeInputBufferDeterminismTest::RunTest(const FString& Parameters)
 {
 	FCombatForgeInputRuntimeSettings Settings;
 	Settings.BufferCapacity = 3;
-	Settings.MaxBufferFrames = 2;
 	Settings.DefaultInputWindowFrames = 20;
 
-	FCombatForgetInputBuffer InputBuffer;
+	FCombatForgeInputBuffer InputBuffer;
 	InputBuffer.Configure(Settings, {});
 
 	TArray<const FCombatForgeCommand*> Intents;
@@ -227,7 +232,7 @@ bool FCombatForgeInputMugenSequenceTest::RunTest(const FString& Parameters)
 	Plain.CommandString = TEXT("a,b");
 	Plain.InputWindowFrames = 10;
 
-	FCombatForgetInputBuffer InputBuffer;
+	FCombatForgeInputBuffer InputBuffer;
 	InputBuffer.Configure(Settings, { Plain });
 	TArray<const FCombatForgeCommand*> Intents;
 	CombatForgeInputTestHelpers::TickState(InputBuffer, 0, Intents);
@@ -254,7 +259,7 @@ bool FCombatForgeInputMugenHeldTest::RunTest(const FString& Parameters)
 	Held.CommandString = TEXT("/a,b");
 	Held.InputWindowFrames = 10;
 
-	FCombatForgetInputBuffer InputBuffer;
+	FCombatForgeInputBuffer InputBuffer;
 	InputBuffer.Configure(Settings, { Held });
 	TArray<const FCombatForgeCommand*> Intents;
 	CombatForgeInputTestHelpers::TickState(InputBuffer, 0, Intents);
@@ -262,7 +267,7 @@ bool FCombatForgeInputMugenHeldTest::RunTest(const FString& Parameters)
 	CombatForgeInputTestHelpers::TickState(InputBuffer, static_cast<uint16>(ECombatForgeInputToken::A) | static_cast<uint16>(ECombatForgeInputToken::B), Intents);
 	TestEqual(TEXT("/a,b requires a to be held when b is pressed"), Intents.Num(), 1);
 
-	FCombatForgetInputBuffer FailBuffer;
+	FCombatForgeInputBuffer FailBuffer;
 	FailBuffer.Configure(Settings, { Held });
 	Intents.Reset();
 	CombatForgeInputTestHelpers::TickState(FailBuffer, 0, Intents);
@@ -289,7 +294,7 @@ bool FCombatForgeInputMugenStrictTest::RunTest(const FString& Parameters)
 	Strict.CommandString = TEXT("a,>b");
 	Strict.InputWindowFrames = 10;
 
-	FCombatForgetInputBuffer InputBuffer;
+	FCombatForgeInputBuffer InputBuffer;
 	InputBuffer.Configure(Settings, { Strict });
 	TArray<const FCombatForgeCommand*> Intents;
 	CombatForgeInputTestHelpers::TickState(InputBuffer, 0, Intents);
@@ -298,7 +303,7 @@ bool FCombatForgeInputMugenStrictTest::RunTest(const FString& Parameters)
 	CombatForgeInputTestHelpers::TickState(InputBuffer, static_cast<uint16>(ECombatForgeInputToken::A) | static_cast<uint16>(ECombatForgeInputToken::B), Intents);
 	TestEqual(TEXT("a,>b matches when there are no intervening changes"), Intents.Num(), 1);
 
-	FCombatForgetInputBuffer FailBuffer;
+	FCombatForgeInputBuffer FailBuffer;
 	FailBuffer.Configure(Settings, { Strict });
 	Intents.Reset();
 	CombatForgeInputTestHelpers::TickState(FailBuffer, 0, Intents);
@@ -331,7 +336,7 @@ bool FCombatForgeInputMugenReleaseAndChargeTest::RunTest(const FString& Paramete
 	Charge.InputWindowFrames = 40;
 	Charge.Priority = 2;
 
-	FCombatForgetInputBuffer ReleaseBuffer;
+	FCombatForgeInputBuffer ReleaseBuffer;
 	ReleaseBuffer.Configure(Settings, { Release });
 	TArray<const FCombatForgeCommand*> Intents;
 	CombatForgeInputTestHelpers::TickState(ReleaseBuffer, 0, Intents);
@@ -340,7 +345,7 @@ bool FCombatForgeInputMugenReleaseAndChargeTest::RunTest(const FString& Paramete
 	CombatForgeInputTestHelpers::TickState(ReleaseBuffer, static_cast<uint16>(ECombatForgeInputToken::B), Intents);
 	TestEqual(TEXT("~a,b matches release then button"), Intents.Num(), 1);
 
-	FCombatForgetInputBuffer ChargeBuffer;
+	FCombatForgeInputBuffer ChargeBuffer;
 	ChargeBuffer.Configure(Settings, { Charge });
 	Intents.Reset();
 	CombatForgeInputTestHelpers::TickState(ChargeBuffer, 0, Intents);
@@ -369,7 +374,7 @@ bool FCombatForgeInputHeldChargeTest::RunTest(const FString& Parameters)
 	HeldCharge.CommandString = TEXT("/30a");
 	HeldCharge.InputWindowFrames = 40;
 
-	FCombatForgetInputBuffer InputBuffer;
+	FCombatForgeInputBuffer InputBuffer;
 	InputBuffer.Configure(Settings, { HeldCharge });
 
 	TArray<const FCombatForgeCommand*> Intents;
@@ -403,7 +408,7 @@ bool FCombatForgeInputHeldMinimumAcrossTokensTest::RunTest(const FString& Parame
 	HeldPair.CommandString = TEXT("/3a+b");
 	HeldPair.InputWindowFrames = 20;
 
-	FCombatForgetInputBuffer InputBuffer;
+	FCombatForgeInputBuffer InputBuffer;
 	InputBuffer.Configure(Settings, { HeldPair });
 
 	TArray<const FCombatForgeCommand*> Intents;
@@ -445,7 +450,7 @@ bool FCombatForgeInputMugenDirectionalSupersetTest::RunTest(const FString& Param
 	Command.CommandString = TEXT("$D,x");
 	Command.InputWindowFrames = 10;
 
-	FCombatForgetInputBuffer InputBuffer;
+	FCombatForgeInputBuffer InputBuffer;
 	InputBuffer.Configure(Settings, { Command });
 
 	TArray<const FCombatForgeCommand*> Intents;
@@ -458,7 +463,7 @@ bool FCombatForgeInputMugenDirectionalSupersetTest::RunTest(const FString& Param
 
 	TestEqual(TEXT("$D,x accepts a diagonal down direction"), Intents.Num(), 1);
 
-	FCombatForgetInputBuffer RejectBuffer;
+	FCombatForgeInputBuffer RejectBuffer;
 	RejectBuffer.Configure(Settings, { Command });
 	Intents.Reset();
 	CombatForgeInputTestHelpers::TickState(RejectBuffer, 0, Intents);
@@ -487,7 +492,7 @@ bool FCombatForgeInputExactCardinalDirectionTest::RunTest(const FString& Paramet
 	ForwardAndButton.CommandString = TEXT("F+a");
 	ForwardAndButton.InputWindowFrames = 10;
 
-	FCombatForgetInputBuffer DiagonalRejectBuffer;
+	FCombatForgeInputBuffer DiagonalRejectBuffer;
 	DiagonalRejectBuffer.Configure(Settings, { ForwardAndButton });
 
 	TArray<const FCombatForgeCommand*> Intents;
@@ -498,7 +503,7 @@ bool FCombatForgeInputExactCardinalDirectionTest::RunTest(const FString& Paramet
 		Intents);
 	TestEqual(TEXT("F+a rejects diagonal down-forward when exact cardinals are required"), Intents.Num(), 0);
 
-	FCombatForgetInputBuffer ForwardAcceptBuffer;
+	FCombatForgeInputBuffer ForwardAcceptBuffer;
 	ForwardAcceptBuffer.Configure(Settings, { ForwardAndButton });
 	Intents.Reset();
 	CombatForgeInputTestHelpers::TickState(ForwardAcceptBuffer, 0, Intents);
@@ -513,7 +518,7 @@ bool FCombatForgeInputExactCardinalDirectionTest::RunTest(const FString& Paramet
 	DownSuperset.CommandString = TEXT("$D+a");
 	DownSuperset.InputWindowFrames = 10;
 
-	FCombatForgetInputBuffer SupersetBuffer;
+	FCombatForgeInputBuffer SupersetBuffer;
 	SupersetBuffer.Configure(Settings, { DownSuperset });
 	Intents.Reset();
 	CombatForgeInputTestHelpers::TickState(SupersetBuffer, 0, Intents);
@@ -542,7 +547,7 @@ bool FCombatForgeInputSimultaneousButtonsTest::RunTest(const FString& Parameters
 	Simultaneous.CommandString = TEXT("a+b");
 	Simultaneous.InputWindowFrames = 10;
 
-	FCombatForgetInputBuffer InputBuffer;
+	FCombatForgeInputBuffer InputBuffer;
 	InputBuffer.Configure(Settings, { Simultaneous });
 
 	TArray<const FCombatForgeCommand*> Intents;
@@ -553,7 +558,7 @@ bool FCombatForgeInputSimultaneousButtonsTest::RunTest(const FString& Parameters
 		Intents);
 	TestEqual(TEXT("a+b matches when both buttons are pressed on the same tick"), Intents.Num(), 1);
 
-	FCombatForgetInputBuffer StaggeredBuffer;
+	FCombatForgeInputBuffer StaggeredBuffer;
 	StaggeredBuffer.Configure(Settings, { Simultaneous });
 	Intents.Reset();
 	CombatForgeInputTestHelpers::TickState(StaggeredBuffer, 0, Intents);
@@ -585,7 +590,7 @@ bool FCombatForgeInputDirectionalMotionCoverageTest::RunTest(const FString& Para
 	QuarterCircleForward.InputWindowFrames = 12;
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { QuarterCircleForward });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -601,7 +606,7 @@ bool FCombatForgeInputDirectionalMotionCoverageTest::RunTest(const FString& Para
 	}
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { QuarterCircleForward });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -622,7 +627,7 @@ bool FCombatForgeInputDirectionalMotionCoverageTest::RunTest(const FString& Para
 	HalfCircleForward.InputWindowFrames = 16;
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { HalfCircleForward });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -644,7 +649,7 @@ bool FCombatForgeInputDirectionalMotionCoverageTest::RunTest(const FString& Para
 	FullCircle.InputWindowFrames = 20;
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { FullCircle });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -669,7 +674,7 @@ bool FCombatForgeInputDirectionalMotionCoverageTest::RunTest(const FString& Para
 	Clockwise.InputWindowFrames = 20;
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { Clockwise });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -694,7 +699,7 @@ bool FCombatForgeInputDirectionalMotionCoverageTest::RunTest(const FString& Para
 	CounterClockwise.InputWindowFrames = 20;
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { CounterClockwise });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -733,7 +738,7 @@ bool FCombatForgeInputHadokenTest::RunTest(const FString& Parameters)
 	Hadoken.InputWindowFrames = 10;
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { Hadoken });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -757,7 +762,7 @@ bool FCombatForgeInputHadokenTest::RunTest(const FString& Parameters)
 	}
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { Hadoken });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -775,7 +780,7 @@ bool FCombatForgeInputHadokenTest::RunTest(const FString& Parameters)
 	}
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { Hadoken });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -792,7 +797,7 @@ bool FCombatForgeInputHadokenTest::RunTest(const FString& Parameters)
 	}
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { Hadoken });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -826,7 +831,7 @@ bool FCombatForgeInputShoryukenTest::RunTest(const FString& Parameters)
 	DragonPunch.InputWindowFrames = 10;
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { DragonPunch });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -853,7 +858,7 @@ bool FCombatForgeInputShoryukenTest::RunTest(const FString& Parameters)
 	}
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { DragonPunch });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -870,7 +875,7 @@ bool FCombatForgeInputShoryukenTest::RunTest(const FString& Parameters)
 	}
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { DragonPunch });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -886,7 +891,7 @@ bool FCombatForgeInputShoryukenTest::RunTest(const FString& Parameters)
 	}
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { DragonPunch });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -920,7 +925,7 @@ bool FCombatForgeInputRestartFromFreshPrefixTest::RunTest(const FString& Paramet
 	Command.CommandString = TEXT("a,b");
 	Command.InputWindowFrames = 10;
 
-	FCombatForgetInputBuffer InputBuffer;
+	FCombatForgeInputBuffer InputBuffer;
 	InputBuffer.Configure(Settings, { Command });
 
 	TArray<const FCombatForgeCommand*> Intents;
@@ -957,7 +962,7 @@ bool FCombatForgeInputStreetFighterCommandCoverageTest::RunTest(const FString& P
 	SonicBoom.InputWindowFrames = 40;
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { SonicBoom });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -979,7 +984,7 @@ bool FCombatForgeInputStreetFighterCommandCoverageTest::RunTest(const FString& P
 	SomersaultKick.InputWindowFrames = 40;
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { SomersaultKick });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -1001,7 +1006,7 @@ bool FCombatForgeInputStreetFighterCommandCoverageTest::RunTest(const FString& P
 	ShinkuHadoken.InputWindowFrames = 24;
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { ShinkuHadoken });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -1026,7 +1031,7 @@ bool FCombatForgeInputStreetFighterCommandCoverageTest::RunTest(const FString& P
 	Kikoken.InputWindowFrames = 40;
 
 	{
-		FCombatForgetInputBuffer InputBuffer;
+		FCombatForgeInputBuffer InputBuffer;
 		InputBuffer.Configure(Settings, { Kikoken });
 
 		TArray<const FCombatForgeCommand*> Intents;
@@ -1042,6 +1047,515 @@ bool FCombatForgeInputStreetFighterCommandCoverageTest::RunTest(const FString& P
 		TestEqual(TEXT("Chun-Li Kikoken matches charge back, release, then forward plus punch"), Intents.Num(), 1);
 	}
 
+	return true;
+}
+
+namespace CombatForgeInputTestHelpers
+{
+	/** Command input component running in a ticking game world, driven through its real Enhanced Input bindings. */
+	struct FCommandInputFixture
+	{
+		FTestWorldWrapper World;
+		AActor* Actor = nullptr;
+		UCombatForgeCommandInput* Input = nullptr;
+		UEnhancedInputComponent* EnhancedInput = nullptr;
+		UInputAction* ActionA = nullptr;
+		UInputAction* ActionB = nullptr;
+		int32 MatchedCommandCount = 0;
+
+		bool Initialize(TFunctionRef<void(TArray<FCombatForgeCommand>&)> EditCommands = [](TArray<FCombatForgeCommand>&) {})
+		{
+			if (!World.CreateTestWorld(EWorldType::Game) || !World.BeginPlayInTestWorld())
+			{
+				return false;
+			}
+
+			FCombatForgeCommand Command;
+			Command.Id = 1;
+			Command.CommandString = TEXT("a,b");
+			Command.InputWindowFrames = 10;
+
+			Actor = World.GetTestWorld()->SpawnActor<AActor>();
+			ActionA = NewObject<UInputAction>(Actor);
+			ActionB = NewObject<UInputAction>(Actor);
+			EnhancedInput = NewObject<UEnhancedInputComponent>(Actor);
+
+			Input = NewObject<UCombatForgeCommandInput>(Actor);
+			Input->CommandConfig = NewObject<UCombatForgeCommandConfig>(Input);
+			Input->CommandConfig->Commands = { Command };
+			EditCommands(Input->CommandConfig->Commands);
+			Input->SetInputActionBinding(ActionA, ECombatForgeInputButton::A);
+			Input->SetInputActionBinding(ActionB, ECombatForgeInputButton::B);
+			Input->BindEnhancedInput(EnhancedInput);
+			Input->OnCommand.AddLambda([this](const TArray<const FCombatForgeCommand*>& Commands)
+			{
+				MatchedCommandCount += Commands.Num();
+			});
+			Input->RegisterComponent();
+			return true;
+		}
+
+		void Send(const UInputAction* Action, ETriggerEvent TriggerEvent) const
+		{
+			for (const TUniquePtr<FEnhancedInputActionEventBinding>& Binding : EnhancedInput->GetActionEventBindings())
+			{
+				if (Binding->GetAction() == Action && Binding->GetTriggerEvent() == TriggerEvent)
+				{
+					Binding->Execute(FInputActionInstance(Action));
+				}
+			}
+		}
+
+		void TickFrames(int32 FrameCount, float DeltaSeconds = 1.0f / 60.0f)
+		{
+			for (int32 Frame = 0; Frame < FrameCount; ++Frame)
+			{
+				World.TickTestWorld(DeltaSeconds);
+			}
+		}
+
+		TArray<uint16> GetBufferedStates() const
+		{
+			TArray<uint16> States;
+			Input->GetBufferedStates(States);
+			return States;
+		}
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeInputUnconfiguredTickTest,
+	"CombatForge.Input.Buffer.UnconfiguredTick",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeInputUnconfiguredTickTest::RunTest(const FString& Parameters)
+{
+	FCombatForgeInputBuffer InputBuffer;
+	TArray<const FCombatForgeCommand*> Intents;
+	TestFalse(TEXT("Ticking before Configure reports no change"),
+		InputBuffer.Tick(static_cast<uint16>(ECombatForgeInputToken::A), Intents));
+	TestEqual(TEXT("Ticking before Configure matches nothing"), Intents.Num(), 0);
+	TestEqual(TEXT("Ticking before Configure does not advance the tick"), InputBuffer.GetCurrentTick(), 0u);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeInputTokenAgeSaturationTest,
+	"CombatForge.Input.Buffer.TokenAgeSaturation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeInputTokenAgeSaturationTest::RunTest(const FString& Parameters)
+{
+	FCombatForgeCommand HeldCharge;
+	HeldCharge.Id = 1;
+	HeldCharge.CommandString = TEXT("/30a");
+
+	FCombatForgeCommand ReleaseCharge;
+	ReleaseCharge.Id = 2;
+	ReleaseCharge.CommandString = TEXT("~30a");
+
+	FCombatForgeInputBuffer InputBuffer;
+	InputBuffer.Configure(FCombatForgeInputRuntimeSettings(), { HeldCharge, ReleaseCharge });
+
+	// Just past the int16 limit, so a wrapped age would read as a fresh press.
+	const int32 HeldTicks = TNumericLimits<int16>::Max() + 3;
+	int32 EmittedWhileHeld = 0;
+	TArray<const FCombatForgeCommand*> Intents;
+	for (int32 Tick = 0; Tick < HeldTicks; ++Tick)
+	{
+		InputBuffer.Tick(static_cast<uint16>(ECombatForgeInputToken::A), Intents);
+		EmittedWhileHeld += Intents.Num();
+	}
+	TestEqual(TEXT("A very long hold emits its held command exactly once"), EmittedWhileHeld, 1);
+
+	InputBuffer.Tick(0, Intents);
+	if (TestEqual(TEXT("Releasing a very long hold still completes the charge"), Intents.Num(), 1))
+	{
+		TestEqual(TEXT("The completed command is the release charge"), Intents[0]->Id, 2);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeInputCanceledActionTest,
+	"CombatForge.Input.Component.CanceledActionClearsBits",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeInputCanceledActionTest::RunTest(const FString& Parameters)
+{
+	CombatForgeInputTestHelpers::FCommandInputFixture Fixture;
+	if (!TestTrue(TEXT("Fixture initializes"), Fixture.Initialize()))
+	{
+		return false;
+	}
+
+	Fixture.Send(Fixture.ActionA, ETriggerEvent::Started);
+	Fixture.TickFrames(2);
+	TestEqual(TEXT("A started action holds its bit"), Fixture.GetBufferedStates().Last(),
+		static_cast<uint16>(ECombatForgeInputToken::A));
+
+	Fixture.Send(Fixture.ActionA, ETriggerEvent::Canceled);
+	Fixture.TickFrames(1);
+	TestEqual(TEXT("A canceled action clears its bit"), Fixture.GetBufferedStates().Last(), static_cast<uint16>(0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeInputHitStopTest,
+	"CombatForge.Input.Component.HitStopPausesCommandWindows",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeInputHitStopTest::RunTest(const FString& Parameters)
+{
+	CombatForgeInputTestHelpers::FCommandInputFixture Fixture;
+	if (!TestTrue(TEXT("Fixture initializes"), Fixture.Initialize()))
+	{
+		return false;
+	}
+
+	Fixture.Send(Fixture.ActionA, ETriggerEvent::Started);
+	Fixture.TickFrames(2);
+	Fixture.Send(Fixture.ActionA, ETriggerEvent::Completed);
+	Fixture.TickFrames(2);
+	const int32 StepsBeforeHitStop = Fixture.GetBufferedStates().Num();
+
+	Fixture.Actor->CustomTimeDilation = 0.001f;
+	Fixture.TickFrames(40);
+	Fixture.Send(Fixture.ActionB, ETriggerEvent::Started);
+	Fixture.Send(Fixture.ActionB, ETriggerEvent::Completed);
+	Fixture.TickFrames(5);
+	TestTrue(TEXT("Input time all but stops with the owner"), Fixture.GetBufferedStates().Num() <= StepsBeforeHitStop + 1);
+
+	Fixture.Actor->CustomTimeDilation = 1.0f;
+	Fixture.TickFrames(2);
+	TestEqual(TEXT("A tap during hit stop completes a command whose window would have expired in real time"),
+		Fixture.MatchedCommandCount, 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeInputSubStepTapTest,
+	"CombatForge.Input.Component.SubStepTapAndHitchClamp",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeInputSubStepTapTest::RunTest(const FString& Parameters)
+{
+	CombatForgeInputTestHelpers::FCommandInputFixture Fixture;
+	if (!TestTrue(TEXT("Fixture initializes"), Fixture.Initialize()))
+	{
+		return false;
+	}
+
+	Fixture.Send(Fixture.ActionA, ETriggerEvent::Started);
+	Fixture.Send(Fixture.ActionA, ETriggerEvent::Completed);
+	Fixture.TickFrames(2);
+	const TArray<uint16> States = Fixture.GetBufferedStates();
+	if (TestEqual(TEXT("Two frames run two steps"), States.Num(), 2))
+	{
+		TestEqual(TEXT("A tap shorter than one step is seen for one step"), States[0],
+			static_cast<uint16>(ECombatForgeInputToken::A));
+		TestEqual(TEXT("The tap is released on the next step"), States[1], static_cast<uint16>(0));
+	}
+
+	Fixture.TickFrames(1, 0.35f);
+	TestTrue(TEXT("A long hitch replays at most four 60 Hz steps"), Fixture.GetBufferedStates().Num() <= 2 + 4);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeInputLoggerLifetimeTest,
+	"CombatForge.Input.Component.LoggerSurvivesGarbageCollection",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeInputLoggerLifetimeTest::RunTest(const FString& Parameters)
+{
+	CombatForgeInputTestHelpers::FCommandInputFixture Fixture;
+	if (!TestTrue(TEXT("Fixture initializes"), Fixture.Initialize()))
+	{
+		return false;
+	}
+
+	UCombatForgeInputTextLogger* Logger = NewObject<UCombatForgeInputTextLogger>();
+	const TWeakObjectPtr<UCombatForgeInputTextLogger> WeakLogger = Logger;
+	Fixture.Input->SetInputLogger(Logger);
+	CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS);
+	TestTrue(TEXT("The component keeps its logger alive"), WeakLogger.IsValid());
+
+	Fixture.Input->SetInputLogger(nullptr);
+	CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS);
+	TestFalse(TEXT("Clearing the logger releases it"), WeakLogger.IsValid());
+	return true;
+}
+
+namespace CombatForgeInputTestHelpers
+{
+	/** Action input component running in a ticking game world. X and Y are two attack buttons. */
+	struct FActionInputFixture
+	{
+		FTestWorldWrapper World;
+		AActor* Actor = nullptr;
+		UCombatForgeActionInput* Input = nullptr;
+		UEnhancedInputComponent* EnhancedInput = nullptr;
+		UInputAction* ActionX = nullptr;
+		UInputAction* ActionY = nullptr;
+
+		bool Initialize()
+		{
+			if (!World.CreateTestWorld(EWorldType::Game) || !World.BeginPlayInTestWorld())
+			{
+				return false;
+			}
+
+			Actor = World.GetTestWorld()->SpawnActor<AActor>();
+			ActionX = NewObject<UInputAction>(Actor);
+			ActionY = NewObject<UInputAction>(Actor);
+			EnhancedInput = NewObject<UEnhancedInputComponent>(Actor);
+			Input = NewObject<UCombatForgeActionInput>(Actor);
+			Input->DefaultBufferFrames = 5;
+			Input->SetInputActionBinding(ActionX, CombatForgeTags::CombatForge_Input_Move);
+			Input->SetInputActionBinding(ActionY, CombatForgeTags::CombatForge_Input_Look);
+			return true;
+		}
+
+		/** Bindings may be edited until this point. */
+		void Start()
+		{
+			Input->BindEnhancedInput(EnhancedInput);
+			Input->RegisterComponent();
+		}
+
+		void Send(const UInputAction* Action, ETriggerEvent TriggerEvent = ETriggerEvent::Started) const
+		{
+			for (const TUniquePtr<FEnhancedInputActionEventBinding>& Binding : EnhancedInput->GetActionEventBindings())
+			{
+				if (Binding->GetAction() == Action && Binding->GetTriggerEvent() == TriggerEvent)
+				{
+					Binding->Execute(FInputActionInstance(Action));
+				}
+			}
+		}
+
+		void TickFrames(int32 FrameCount)
+		{
+			for (int32 Frame = 0; Frame < FrameCount; ++Frame)
+			{
+				World.TickTestWorld(1.0f / 60.0f);
+			}
+		}
+
+		/** Pending events as text, oldest first: X, Y, or ? for any other tag. */
+		FString Pending() const
+		{
+			FString Text;
+			for (const FCombatForgeInputEvent& Event : Input->GetPendingEvents())
+			{
+				Text += Event.EventTag == CombatForgeTags::CombatForge_Input_Move ? TEXT("X")
+					: Event.EventTag == CombatForgeTags::CombatForge_Input_Look ? TEXT("Y") : TEXT("?");
+			}
+			return Text;
+		}
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgePendingOrderTest,
+	"CombatForge.Input.Pending.KeepsPressOrder",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgePendingOrderTest::RunTest(const FString& Parameters)
+{
+	CombatForgeInputTestHelpers::FActionInputFixture Fixture;
+	if (!TestTrue(TEXT("Fixture initializes"), Fixture.Initialize()))
+	{
+		return false;
+	}
+
+	Fixture.Start();
+	Fixture.Send(Fixture.ActionX);
+	Fixture.Send(Fixture.ActionX);
+	Fixture.TickFrames(1);
+	Fixture.Send(Fixture.ActionY);
+	TestEqual(TEXT("X,X,Y stays in press order"), Fixture.Pending(), FString(TEXT("XXY")));
+
+	Fixture.Input->ConsumePendingEvent(0);
+	TestEqual(TEXT("Consuming takes one press and leaves later ones"), Fixture.Pending(), FString(TEXT("XY")));
+	Fixture.Input->ConsumePendingEvent(1);
+	TestEqual(TEXT("The state machine may take a later press first"), Fixture.Pending(), FString(TEXT("X")));
+
+	Fixture.Input->ClearPendingEvents();
+	Fixture.Send(Fixture.ActionX);
+	Fixture.Send(Fixture.ActionY);
+	Fixture.Send(Fixture.ActionX);
+	TestEqual(TEXT("X,Y,X stays in press order"), Fixture.Pending(), FString(TEXT("XYX")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgePendingLifetimeTest,
+	"CombatForge.Input.Pending.DefaultAndOverrideLifetime",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgePendingLifetimeTest::RunTest(const FString& Parameters)
+{
+	CombatForgeInputTestHelpers::FActionInputFixture Fixture;
+	if (!TestTrue(TEXT("Fixture initializes"), Fixture.Initialize()))
+	{
+		return false;
+	}
+
+	Fixture.Input->InputActionBindings[1].BufferFrames = 20;
+	Fixture.Start();
+	Fixture.Send(Fixture.ActionX);
+	Fixture.Send(Fixture.ActionY);
+	Fixture.TickFrames(4);
+	TestEqual(TEXT("Both are pending inside the default lifetime"), Fixture.Pending(), FString(TEXT("XY")));
+	Fixture.TickFrames(4);
+	TestEqual(TEXT("Only the binding with a longer override outlives the default"), Fixture.Pending(), FString(TEXT("Y")));
+	Fixture.TickFrames(16);
+	TestEqual(TEXT("The override expires too"), Fixture.Pending(), FString());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgePendingHitStopTest,
+	"CombatForge.Input.Pending.HitStopPausesExpiry",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgePendingHitStopTest::RunTest(const FString& Parameters)
+{
+	CombatForgeInputTestHelpers::FActionInputFixture Fixture;
+	if (!TestTrue(TEXT("Fixture initializes"), Fixture.Initialize()))
+	{
+		return false;
+	}
+
+	Fixture.Start();
+	Fixture.Send(Fixture.ActionX);
+	Fixture.TickFrames(2);
+	Fixture.Actor->CustomTimeDilation = 0.001f;
+	Fixture.TickFrames(30);
+	Fixture.Send(Fixture.ActionY);
+	Fixture.Send(Fixture.ActionX);
+	Fixture.TickFrames(30);
+	TestEqual(TEXT("Presses before and during hit stop stay pending in order"), Fixture.Pending(), FString(TEXT("XYX")));
+
+	Fixture.Actor->CustomTimeDilation = 1.0f;
+	Fixture.TickFrames(8);
+	TestEqual(TEXT("They expire once time resumes"), Fixture.Pending(), FString());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgePendingReleaseTest,
+	"CombatForge.Input.Pending.ReleaseEvents",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgePendingReleaseTest::RunTest(const FString& Parameters)
+{
+	CombatForgeInputTestHelpers::FActionInputFixture Fixture;
+	if (!TestTrue(TEXT("Fixture initializes"), Fixture.Initialize()))
+	{
+		return false;
+	}
+
+	Fixture.Input->InputActionBindings[0].CompletedTag = CombatForgeTags::CombatForge_State_InputWindow;
+	Fixture.Input->InputActionBindings[0].CanceledTag = CombatForgeTags::CombatForge_State_TransitionWindow;
+	Fixture.Start();
+	int32 BroadcastCount = 0;
+	Fixture.Input->OnInputEvent.AddLambda([&BroadcastCount](FGameplayTag) { ++BroadcastCount; });
+
+	Fixture.Send(Fixture.ActionX);
+	Fixture.Send(Fixture.ActionX, ETriggerEvent::Completed);
+	Fixture.Send(Fixture.ActionX, ETriggerEvent::Canceled);
+	const TConstArrayView<FCombatForgeInputEvent> Events = Fixture.Input->GetPendingEvents();
+	if (TestEqual(TEXT("Press, release and cancel are separate events"), Events.Num(), 3))
+	{
+		TestTrue(TEXT("Press comes first"), Events[0].EventTag == CombatForgeTags::CombatForge_Input_Move);
+		TestTrue(TEXT("Completed sends its own tag"), Events[1].EventTag == CombatForgeTags::CombatForge_State_InputWindow);
+		TestTrue(TEXT("Canceled sends its own tag"), Events[2].EventTag == CombatForgeTags::CombatForge_State_TransitionWindow);
+	}
+	TestEqual(TEXT("Every event is still broadcast immediately"), BroadcastCount, 3);
+
+	Fixture.Input->ClearPendingEvents();
+	Fixture.Send(Fixture.ActionY);
+	Fixture.Send(Fixture.ActionY, ETriggerEvent::Completed);
+	TestEqual(TEXT("A binding without a release tag sends only the press"), Fixture.Pending(), FString(TEXT("Y")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgePendingOverflowTest,
+	"CombatForge.Input.Pending.FullBufferDropsOldest",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgePendingOverflowTest::RunTest(const FString& Parameters)
+{
+	CombatForgeInputTestHelpers::FActionInputFixture Fixture;
+	if (!TestTrue(TEXT("Fixture initializes"), Fixture.Initialize()))
+	{
+		return false;
+	}
+
+	Fixture.Start();
+	Fixture.Send(Fixture.ActionY);
+	for (int32 Press = 0; Press < UCombatForgeInputComponent::MaxPendingEvents; ++Press)
+	{
+		Fixture.Send(Fixture.ActionX);
+	}
+	TestEqual(TEXT("The buffer stays bounded"), Fixture.Input->GetPendingEvents().Num(), UCombatForgeInputComponent::MaxPendingEvents);
+	TestFalse(TEXT("The oldest press is the one dropped"), Fixture.Pending().Contains(TEXT("Y")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgePendingCommandTest,
+	"CombatForge.Input.Pending.CommandAlternativesAndLifetime",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgePendingCommandTest::RunTest(const FString& Parameters)
+{
+	CombatForgeInputTestHelpers::FCommandInputFixture Fixture;
+	if (!TestTrue(TEXT("Fixture initializes"), Fixture.Initialize([](TArray<FCombatForgeCommand>& Commands)
+	{
+		Commands[0].EventTag = CombatForgeTags::CombatForge_Input_Move;
+		FCombatForgeCommand& Single = Commands.AddDefaulted_GetRef();
+		Single.Id = 2;
+		Single.CommandString = TEXT("b");
+		Single.EventTag = CombatForgeTags::CombatForge_Input_Look;
+		Single.BufferFrames = 30;
+	})))
+	{
+		return false;
+	}
+
+	auto EnterSequence = [&Fixture]()
+	{
+		for (const UInputAction* Action : { Fixture.ActionA, Fixture.ActionB })
+		{
+			Fixture.Send(Action, ETriggerEvent::Started);
+			Fixture.TickFrames(2);
+			Fixture.Send(Action, ETriggerEvent::Completed);
+			Fixture.TickFrames(2);
+		}
+	};
+
+	EnterSequence();
+	TConstArrayView<FCombatForgeInputEvent> Events = Fixture.Input->GetPendingEvents();
+	if (!TestEqual(TEXT("a,b and b both complete on the same press"), Events.Num(), 2))
+	{
+		return false;
+	}
+	TestTrue(TEXT("The longer sequence is listed first"), Events[0].EventTag == CombatForgeTags::CombatForge_Input_Move);
+	Fixture.Input->ConsumePendingEvent(0);
+	TestEqual(TEXT("Using one reading of a press discards the other"), Fixture.Input->GetPendingEvents().Num(), 0);
+
+	EnterSequence();
+	Fixture.TickFrames(Fixture.Input->DefaultBufferFrames + 2);
+	Events = Fixture.Input->GetPendingEvents();
+	if (TestEqual(TEXT("Only the command with a longer override is still pending"), Events.Num(), 1))
+	{
+		TestTrue(TEXT("It is the overriding command"), Events[0].EventTag == CombatForgeTags::CombatForge_Input_Look);
+	}
 	return true;
 }
 

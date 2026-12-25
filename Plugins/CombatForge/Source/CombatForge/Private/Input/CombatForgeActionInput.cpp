@@ -18,13 +18,6 @@ void UCombatForgeActionInput::BeginPlay()
 	OwnerCharacter = Cast<ACombatForgeCharacter>(GetOwner());
 }
 
-void UCombatForgeActionInput::TickComponent(float DeltaTime, ELevelTick TickType,
-                                            FActorComponentTickFunction* ThisTickFunction)
-{
-	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	++CurrentFrame;
-}
-
 void UCombatForgeActionInput::BindEnhancedInput(UEnhancedInputComponent* EnhancedInputComponent)
 {
 	if (EnhancedInputComponent == nullptr)
@@ -54,6 +47,8 @@ void UCombatForgeActionInput::BindEnhancedInput(UEnhancedInputComponent* Enhance
 		if (Binding.InputAction != nullptr && Binding.EventTag.IsValid())
 		{
 			EnhancedInputComponent->BindAction(Binding.InputAction.Get(), ETriggerEvent::Started, this, &UCombatForgeActionInput::HandleInputAction);
+			EnhancedInputComponent->BindAction(Binding.InputAction.Get(), ETriggerEvent::Completed, this, &UCombatForgeActionInput::HandleInputCompleted);
+			EnhancedInputComponent->BindAction(Binding.InputAction.Get(), ETriggerEvent::Canceled, this, &UCombatForgeActionInput::HandleInputCanceled);
 		}
 	}
 }
@@ -84,13 +79,13 @@ void UCombatForgeActionInput::ClearInputActionBindings()
 	InputActionBindings.Reset();
 }
 
-bool UCombatForgeActionInput::EmitBoundInputEvent(const UInputAction* InputAction)
+bool UCombatForgeActionInput::EmitBoundInputEvent(const UInputAction* InputAction, FGameplayTag FCombatForgeInputTagBinding::* EventTag)
 {
 	for (const FCombatForgeInputTagBinding& Binding : InputActionBindings)
 	{
-		if (Binding.InputAction == InputAction && Binding.EventTag.IsValid())
+		if (Binding.InputAction == InputAction && (Binding.*EventTag).IsValid())
 		{
-			EmitInputEvent(Binding.EventTag);
+			EmitInputEvent(Binding.*EventTag, Binding.BufferFrames, AllocateInputId());
 			return true;
 		}
 	}
@@ -100,7 +95,7 @@ bool UCombatForgeActionInput::EmitBoundInputEvent(const UInputAction* InputActio
 
 bool UCombatForgeActionInput::TriggerInputAction(const UInputAction* InputAction)
 {
-	return EmitBoundInputEvent(InputAction);
+	return EmitBoundInputEvent(InputAction, &FCombatForgeInputTagBinding::EventTag);
 }
 
 void UCombatForgeActionInput::HandleInputMove(const FInputActionValue& Value)
@@ -141,6 +136,16 @@ void UCombatForgeActionInput::HandleInputLook(const FInputActionValue& Value)
 
 void UCombatForgeActionInput::HandleInputAction(const FInputActionInstance& ActionInstance)
 {
-	EmitBoundInputEvent(ActionInstance.GetSourceAction());
+	EmitBoundInputEvent(ActionInstance.GetSourceAction(), &FCombatForgeInputTagBinding::EventTag);
+}
+
+void UCombatForgeActionInput::HandleInputCompleted(const FInputActionInstance& ActionInstance)
+{
+	EmitBoundInputEvent(ActionInstance.GetSourceAction(), &FCombatForgeInputTagBinding::CompletedTag);
+}
+
+void UCombatForgeActionInput::HandleInputCanceled(const FInputActionInstance& ActionInstance)
+{
+	EmitBoundInputEvent(ActionInstance.GetSourceAction(), &FCombatForgeInputTagBinding::CanceledTag);
 }
 

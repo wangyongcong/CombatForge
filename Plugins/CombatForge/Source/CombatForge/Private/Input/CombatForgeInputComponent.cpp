@@ -7,6 +7,12 @@
 #include "CombatForgeInputUtility.h"
 #include "EnhancedInputComponent.h"
 
+namespace
+{
+	/** Ceiling on time replayed in one frame, so a hitch cannot expire pending input wholesale. */
+	constexpr double MaxCatchUpSeconds = 4.0 / 60.0;
+}
+
 UCombatForgeInputComponent::UCombatForgeInputComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
@@ -21,6 +27,16 @@ void UCombatForgeInputComponent::TickComponent(float DeltaTime, ELevelTick TickT
                                                FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	// DeltaTime carries the owner's time dilation, so hit stop slows input windows along with the animation.
+	AccumulatorSeconds += FMath::Min(static_cast<double>(DeltaTime), MaxCatchUpSeconds);
+	while (AccumulatorSeconds >= StepSeconds)
+	{
+		AccumulatorSeconds -= StepSeconds;
+		++CurrentFrame;
+		ExpirePendingEvents();
+		StepInput();
+	}
 }
 
 void UCombatForgeInputComponent::SetInputLogger(ICombatForgeInputLogger* InInputLogger)
@@ -32,12 +48,46 @@ void UCombatForgeInputComponent::SetInputLogger(ICombatForgeInputLogger* InInput
 		return;
 	}
 
+	InputLogger.SetObject(Cast<UObject>(InInputLogger));
 	InputLogger.SetInterface(InInputLogger);
 	ResetInputLogger();
 }
 
-void UCombatForgeInputComponent::EmitInputEvent(FGameplayTag EventTag)
+void UCombatForgeInputComponent::ConsumePendingEvent(int32 Index)
 {
+	const uint32 InputId = PendingEvents[Index].InputId;
+	PendingEvents.RemoveAll([InputId](const FCombatForgeInputEvent& Event) { return Event.InputId == InputId; });
+}
+
+void UCombatForgeInputComponent::ClearPendingEvents()
+{
+	PendingEvents.Reset();
+}
+
+void UCombatForgeInputComponent::ExpirePendingEvents()
+{
+	PendingEvents.RemoveAll([this](const FCombatForgeInputEvent& Event)
+	{
+		const bool bExpired = CurrentFrame - Event.IssuedFrame > Event.BufferFrames;
+		UE_CLOG(bExpired, LogCombatForge, Verbose, TEXT("Pending input expired: %s"), *Event.EventTag.ToString());
+		return bExpired;
+	});
+}
+
+void UCombatForgeInputComponent::EmitInputEvent(FGameplayTag EventTag, int32 BufferFrames, uint32 InputId)
+{
+	if (PendingEvents.Num() == MaxPendingEvents)
+	{
+		UE_LOG(LogCombatForge, Verbose, TEXT("Pending input full, dropped: %s"), *PendingEvents[0].EventTag.ToString());
+		PendingEvents.RemoveAt(0);
+	}
+
+	FCombatForgeInputEvent& Event = PendingEvents.AddDefaulted_GetRef();
+	Event.EventTag = EventTag;
+	Event.IssuedFrame = CurrentFrame;
+	Event.BufferFrames = BufferFrames > 0 ? BufferFrames : DefaultBufferFrames;
+	Event.InputId = InputId;
+
 	LogInputEvent(EventTag);
 	OnInputEvent.Broadcast(EventTag);
 }

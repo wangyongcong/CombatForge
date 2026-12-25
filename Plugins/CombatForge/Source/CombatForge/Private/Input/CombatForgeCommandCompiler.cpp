@@ -370,7 +370,7 @@ uint32 FCombatForgeCommandCompiler::ComputeSourceHash(
 {
 	uint32 Hash = GetTypeHash(CurrentCompilerVersion);
 	Hash = HashCombineFast(Hash, GetTypeHash(Settings.BufferCapacity));
-	Hash = HashCombineFast(Hash, GetTypeHash(Settings.MaxBufferFrames));
+	Hash = HashCombineFast(Hash, GetTypeHash(Settings.StepsPerSecond));
 	Hash = HashCombineFast(Hash, GetTypeHash(Settings.DefaultInputWindowFrames));
 	Hash = HashCombineFast(Hash, GetTypeHash(Settings.DirectionDeadZone));
 

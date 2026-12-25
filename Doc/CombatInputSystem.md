@@ -317,16 +317,25 @@ Meaning:
 - maintaining current button bits from `InputAction` start/completion
 - converting 2D stick input into normalized facing-relative cardinal bits each fixed step
 - feeding the current 16-bit state into the runtime matcher
+- stepping at the config's `StepsPerSecond` on the owner's dilated time, so hit stop and slow motion slow command windows along with the animation
 - broadcasting raw state bits + matched commands only when state changed
 
 ### Input Runtime
-`FCombatForgetInputBuffer` is responsible for:
+`FCombatForgeInputBuffer` is responsible for:
 - direction normalization safety for incoming states
 - command string compilation
 - per-token signed age tracking
 - per-command incremental progression
 - compact debug snapshot storage
 - deterministic candidate sorting by priority, then element count, then slack, then id
+
+### Pending Events
+`UCombatForgeInputComponent` keeps every emitted event in a fixed list of 16, so `UCombatForgeCommandInput` and `UCombatForgeActionInput` behave the same:
+- events are kept in emission order; when the list is full the oldest is dropped
+- lifetime is counted in input steps on the owner's dilated time: `DefaultBufferFrames` on the component, overridden by a non-zero `BufferFrames` on a command or binding
+- commands completed on the same step share an `InputId`; consuming one consumes all of them, so `F+a` does not leave a stale `a` behind
+- press, completed and canceled are separate events
+- the list holds no gameplay priority: the state machine reads `GetPendingEvents()`, decides what may act, and calls `ConsumePendingEvent()`
 
 ## Debug Expectations
 - The raw timeline shows normalized cardinal state bits.
