@@ -14,32 +14,16 @@ public class CombatSystem : ModuleRules
 			"Engine",
 			"InputCore",
 			"EnhancedInput",
+			"GameplayTags",
+			"GameplayAbilities",
+			"GameplayTasks",
 			"CombatForge",
 			"AIModule",
 			"StateTreeModule",
-			"GameplayStateTreeModule",
-			"UMG",
-			"Slate"
+			"GameplayStateTreeModule"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "Landscape" });
-
-		PublicIncludePaths.AddRange(new string[] {
-			"CombatSystem",
-			"CombatSystem/Variant_Platforming",
-			"CombatSystem/Variant_Platforming/Animation",
-			"CombatSystem/Variant_Combat",
-			"CombatSystem/Variant_Combat/AI",
-			"CombatSystem/Variant_Combat/Animation",
-			"CombatSystem/Variant_Combat/Gameplay",
-			"CombatSystem/Variant_Combat/Interfaces",
-			"CombatSystem/Variant_Combat/UI",
-			"CombatSystem/Variant_SideScrolling",
-			"CombatSystem/Variant_SideScrolling/AI",
-			"CombatSystem/Variant_SideScrolling/Gameplay",
-			"CombatSystem/Variant_SideScrolling/Interfaces",
-			"CombatSystem/Variant_SideScrolling/UI"
-		});
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });

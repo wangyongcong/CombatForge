@@ -1,0 +1,48 @@
+#include "RobotPlayerCharacter.h"
+#include "AbilitySystemComponent.h"
+#include "RobotActionAbility.h"
+#include "Camera/CameraComponent.h"
+#include "Components/StateTreeComponent.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Input/CombatForgeActionInput.h"
+#include "StateTree.h"
+
+ARobotPlayerCharacter::ARobotPlayerCharacter()
+{
+	bUseControllerRotationYaw = false;
+	GetCharacterMovement()->MaxWalkSpeed = 360.f;
+	GetCharacterMovement()->JumpZVelocity = 600.f;
+	GetMesh()->SetRelativeLocationAndRotation(FVector(0, 0, -88), FRotator(0, -90, 0));
+
+	USpringArmComponent* Arm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
+	Arm->SetupAttachment(GetRootComponent());
+	Arm->TargetArmLength = 360.f;
+	Arm->TargetOffset.Z = 65.f;
+	Arm->bUsePawnControlRotation = true;
+	CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"))->SetupAttachment(Arm, USpringArmComponent::SocketName);
+
+	Katana = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Katana"));
+	Katana->SetupAttachment(GetMesh(), TEXT("hand_r"));
+	Katana->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ActionsInput = CreateDefaultSubobject<UCombatForgeActionInput>(TEXT("ActionInput"));
+	Abilities = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("Abilities"));
+	Decisions = CreateDefaultSubobject<UStateTreeComponent>(TEXT("Decisions"));
+	Decisions->SetStartLogicAutomatically(false);
+}
+
+void ARobotPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	ActionsInput->InputDirectionBindings = Axes;
+	ActionsInput->InputActionBindings = Buttons;
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+}
+
+void ARobotPlayerCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	Abilities->InitAbilityActorInfo(this, this);
+	ActionHandle = Abilities->GiveAbility(FGameplayAbilitySpec(URobotActionAbility::StaticClass()));
+	Decisions->SetStateTree(PlayerTree);
+	Decisions->StartLogic();
+}
