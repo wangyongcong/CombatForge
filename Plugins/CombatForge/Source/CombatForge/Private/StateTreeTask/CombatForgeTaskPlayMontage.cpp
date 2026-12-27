@@ -129,9 +129,7 @@ void FCombatForgeTaskPlayMontage::ExitState(FStateTreeExecutionContext& Context,
 		FOnMontageBlendingOutStarted EmptyBlendDelegate;
 		AnimInstance->Montage_SetBlendingOutDelegate(EmptyBlendDelegate, PlayingMontage);
 
-		const bool bMontagePlaying = AnimInstance->Montage_IsPlaying(PlayingMontage);
-		const bool bMontageActive = AnimInstance->Montage_IsActive(PlayingMontage);
-		if (bMontagePlaying || bMontageActive)
+		if (bStopMontageOnExit && AnimInstance->Montage_IsActive(PlayingMontage))
 		{
 			AnimInstance->Montage_Stop(ExitBlendOutTime, PlayingMontage);
 		}

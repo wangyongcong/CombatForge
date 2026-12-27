@@ -426,8 +426,11 @@ void ACombatForgeCharacter::ApplyFacingRequest(float DeltaSeconds)
 			.ToOrientationRotator().Yaw;
 		break;
 	case EFacingTargetType::LockedOnTarget:
+	case EFacingTargetType::ExplicitActor:
 		{
-			if (SharedCharacterState->LockedOnTarget == nullptr)
+			const AActor* Target = Request.TargetType == EFacingTargetType::ExplicitActor
+				? Request.TargetActor.Get() : SharedCharacterState->LockedOnTarget.Get();
+			if (!IsValid(Target))
 			{
 				return;
 			}
@@ -448,7 +451,7 @@ void ACombatForgeCharacter::ApplyFacingRequest(float DeltaSeconds)
 				}
 			}
 
-			const FVector ToTarget = SharedCharacterState->LockedOnTarget->GetActorLocation() - FacingOrigin;
+			const FVector ToTarget = Target->GetActorLocation() - FacingOrigin;
 			const FVector FlatToTarget(ToTarget.X, ToTarget.Y, 0.0f);
 			if (FlatToTarget.IsNearlyZero())
 			{

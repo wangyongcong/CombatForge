@@ -81,10 +81,13 @@ void FCombatForgeTaskTraceTarget::ExitState(FStateTreeExecutionContext& Context,
 	const FStateTreeTransitionResult& Transition) const
 {
 	FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
-	ACombatForgeCharacter* Character = InstanceData.Character;
-	if (Character != nullptr)
+	if (IsValid(InstanceData.TargetSensor))
 	{
-		InstanceData.TargetSensor->EnableSensor();
+		InstanceData.TargetSensor->DisableSensor();
+		InstanceData.TargetSensor = nullptr;
+	}
+	if (ACombatForgeCharacter* Character = InstanceData.Character)
+	{
 		UCombatForgeCharacterState* CharacterState = Character->GetSharedCharacterState();
 		if (CharacterState != nullptr && !CharacterState->bIsLockedOn)
 		{

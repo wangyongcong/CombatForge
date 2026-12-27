@@ -41,7 +41,7 @@ EStateTreeRunStatus FCombatForgeTaskLook::Tick(FStateTreeExecutionContext& Conte
 			const float CameraTurnSpeed = LockOnCameraTurnSpeed > 0.0f ? LockOnCameraTurnSpeed : 540.0f;
 			const float MaxTurn = CameraTurnSpeed * DeltaTime;
 			Character->Controller->SetControlRotation(FRotator(
-				FMath::FixedTurn(CurrentRotation.Pitch, FMath::DegreesToRadians(LockOnCameraPitch), MaxTurn),
+				FMath::FixedTurn(CurrentRotation.Pitch, LockOnCameraPitch, MaxTurn),
 				FMath::FixedTurn(CurrentRotation.Yaw, TargetRotation.Yaw, MaxTurn),
 				0.0f));
 		}

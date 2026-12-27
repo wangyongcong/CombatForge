@@ -1,10 +1,17 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
+#include "AIController.h"
+#include "Animation/AnimData/IAnimationDataController.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
 #include "Common/CombatForgeGameplayTags.h"
 #include "Components/StateTreeAIComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Framework/CombatForgeAICharacter.h"
 #include "Framework/CombatForgeAIController.h"
 #include "Framework/CombatForgePlayerCharacter.h"
+#include "Framework/CombatForgeTargetSensorComponent.h"
 #include "Input/CombatForgeActionInput.h"
 #include "InputAction.h"
 #include "Misc/AutomationTest.h"
@@ -15,7 +22,12 @@
 #include "StateTreeCompilerLog.h"
 #include "StateTreeEditorData.h"
 #include "StateTreeState.h"
+#include "StateTreeTask/CombatForgeTaskConfigureState.h"
 #include "StateTreeTask/CombatForgeTaskCrouch.h"
+#include "StateTreeTask/CombatForgeTaskFaceTarget.h"
+#include "StateTreeTask/CombatForgeTaskLook.h"
+#include "StateTreeTask/CombatForgeTaskPlayMontage.h"
+#include "StateTreeTask/CombatForgeTaskTraceTarget.h"
 #include "StateTreeTask/CombatForgeTaskProcessEvent.h"
 #include "Tests/AutomationCommon.h"
 
@@ -129,6 +141,203 @@ bool FCombatForgeAIStateTreeTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Exit clears the state"), Pawn->GetCharacterState().bIsCrouching);
 	Controller->UnPossess();
 	TestNull(TEXT("Unpossessed pawn releases the tree"), Pawn->GetStateTreeComponent());
+	return true;
+}
+
+namespace
+{
+	struct FPlayerTreeFixture
+	{
+		FTestWorldWrapper World;
+		ACombatForgePlayerCharacter* Player = nullptr;
+		UStateTreeComponent* Component = nullptr;
+
+		bool Initialize()
+		{
+			if (!World.CreateTestWorld(EWorldType::Game) || !World.BeginPlayInTestWorld())
+			{
+				return false;
+			}
+			Player = World.GetTestWorld()->SpawnActorDeferred<ACombatForgePlayerCharacter>(
+				ACombatForgePlayerCharacter::StaticClass(), FTransform::Identity);
+			Component = Player->GetStateTreeComponent();
+			Component->SetStartLogicAutomatically(false);
+			Player->FinishSpawning(FTransform::Identity);
+			return true;
+		}
+
+		bool Start(TFunctionRef<void(UStateTreeState&)> Configure)
+		{
+			UStateTree* Tree = NewObject<UStateTree>();
+			UStateTreeEditorData* Data = NewObject<UStateTreeEditorData>(Tree);
+			Tree->EditorData = Data;
+			Data->Schema = NewObject<UCombatForgeCharacterSchema>(Data);
+			Configure(Data->AddRootState());
+			FStateTreeCompilerLog Log;
+			FStateTreeCompiler Compiler(Log);
+			if (!Compiler.Compile(Tree))
+			{
+				Log.DumpToLog(LogTemp);
+				return false;
+			}
+			Component->SetStateTree(Tree);
+			Component->StartLogic();
+			return Component->IsRunning();
+		}
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeStateTreeExitTest,
+	"CombatForge.StateTree.StateExit",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeStateTreeExitTest::RunTest(const FString& Parameters)
+{
+	using namespace CombatForgeTags;
+	FPlayerTreeFixture Fixture;
+	if (!Fixture.Initialize())
+	{
+		return false;
+	}
+	UCombatForgeCharacterState* State = Fixture.Player->GetSharedCharacterState();
+	State->AddStateTag(CombatForge_State_TransitionWindow);
+	if (!TestTrue(TEXT("Tracing state starts"), Fixture.Start([](UStateTreeState& Root)
+	{
+		UStateTreeState& Trace = Root.AddChildState(TEXT("Trace"));
+		UStateTreeState& Next = Root.AddChildState(TEXT("Next"));
+		Trace.Tag = CombatForge_State_InputWindow;
+		Next.Tag = CombatForge_State_TransitionWindow;
+		Trace.AddTask<FCombatForgeTaskConfigureState>();
+		Trace.AddTask<FCombatForgeTaskTraceTarget>();
+		Trace.AddTransition(EStateTreeTransitionTrigger::OnEvent, CombatForge_Event_Jump, EStateTreeTransitionType::GotoState, &Next);
+		Next.AddTask<FCombatForgeTaskConfigureState>();
+		Next.AddTask<FCombatForgeTaskProcessEvent>();
+	})))
+	{
+		return false;
+	}
+
+	UCombatForgeTargetSensorComponent* Sensor = Fixture.Player->GetTargetSensorComponent();
+	TestTrue(TEXT("Entry enables the sensor"), Sensor->IsSensorEnabled());
+	TestTrue(TEXT("Entry adds the source tag"), State->HasStateTag(CombatForge_State_InputWindow));
+	Fixture.Component->SendStateTreeEvent(CombatForge_Event_Jump);
+	Fixture.World.TickTestWorld(1.0f / 60.0f);
+	TestFalse(TEXT("Exit releases the source tag"), State->HasStateTag(CombatForge_State_InputWindow));
+	TestFalse(TEXT("Exit disables the sensor"), Sensor->IsSensorEnabled());
+	State->RemoveStateTag(CombatForge_State_TransitionWindow);
+	TestTrue(TEXT("Destination retains its own tag"), State->HasStateTag(CombatForge_State_TransitionWindow));
+	Fixture.Component->StopLogic(TEXT("Test finished"));
+	TestFalse(TEXT("Stopping releases the last tag owner"), State->HasStateTag(CombatForge_State_TransitionWindow));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeStateTreeFacingTest,
+	"CombatForge.StateTree.FacingAndLook",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeStateTreeFacingTest::RunTest(const FString& Parameters)
+{
+	FPlayerTreeFixture Fixture;
+	if (!Fixture.Initialize())
+	{
+		return false;
+	}
+	UWorld* World = Fixture.World.GetTestWorld();
+	AAIController* Controller = World->SpawnActor<AAIController>();
+	Controller->Possess(Fixture.Player);
+	Controller->SetActorTickEnabled(false);
+	AActor* Locked = World->SpawnActor<ACombatForgeCharacter>(FVector(500, 0, 0), FRotator::ZeroRotator);
+	AActor* Explicit = World->SpawnActor<ACombatForgeCharacter>(FVector(0, 500, 0), FRotator::ZeroRotator);
+	UCombatForgeCharacterState* State = Fixture.Player->GetSharedCharacterState();
+	State->LockedOnTarget = Locked;
+	State->bIsLockedOn = true;
+	Fixture.Player->SetOwner(Explicit);
+	if (!TestTrue(TEXT("Facing tree starts"), Fixture.Start([](UStateTreeState& Root)
+	{
+		auto& Facing = Root.AddTask<FCombatForgeTaskFaceTarget>();
+		Facing.GetInstanceData().FacingTurnSpeed = 7200.0f;
+		UStateTreeEditorData* Data = Root.GetTypedOuter<UStateTreeEditorData>();
+		const FGuid CharacterID = Data->FindContextData(ACombatForgeCharacter::StaticClass(), TEXT("Character")).ID;
+		Data->AddPropertyBinding(FPropertyBindingPath(CharacterID, TEXT("Owner")), FPropertyBindingPath(Facing.ID, TEXT("TargetActor")));
+		Root.AddTask<FCombatForgeTaskLook>().GetNode().LockOnCameraPitch = 30.0f;
+	})))
+	{
+		return false;
+	}
+
+	Fixture.World.TickTestWorld(1.0f / 60.0f);
+	TestEqual(TEXT("Face the explicit actor"), Fixture.Player->GetActorRotation().Yaw, 90.0, 0.1);
+	TestTrue(TEXT("Facing leaves lock-on unchanged"), State->LockedOnTarget == Locked);
+	TestEqual(TEXT("Camera turns six degrees per step"), Controller->GetControlRotation().Pitch, 6.0, 0.1);
+	Explicit->SetActorLocation(FVector(0, -500, 0));
+	for (int32 Step = 0; Step < 6; ++Step)
+	{
+		Fixture.World.TickTestWorld(1.0f / 60.0f);
+	}
+	TestEqual(TEXT("Facing follows the moving actor"), Fixture.Player->GetActorRotation().Yaw, -90.0, 0.1);
+	TestEqual(TEXT("Pitch stops at the authored angle"), Controller->GetControlRotation().Pitch, 30.0, 0.1);
+	Fixture.Player->SetOwner(nullptr);
+	Fixture.World.TickTestWorld(1.0f / 60.0f);
+	Fixture.World.TickTestWorld(1.0f / 60.0f);
+	TestEqual(TEXT("Empty binding falls back to lock-on"), Fixture.Player->GetActorRotation().Yaw, 0.0, 0.1);
+	TestTrue(TEXT("Facing stays active until exit"), State->FacingRequest.bActive);
+	Fixture.Component->StopLogic(TEXT("Test finished"));
+	TestFalse(TEXT("Exit releases facing"), State->FacingRequest.bActive);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeStateTreeMontageTest,
+	"CombatForge.StateTree.MontageExit",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeStateTreeMontageTest::RunTest(const FString& Parameters)
+{
+	FPlayerTreeFixture Fixture;
+	if (!Fixture.Initialize())
+	{
+		return false;
+	}
+	USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, TEXT("/Engine/EngineMeshes/SkeletalCube.SkeletalCube"));
+	if (!TestNotNull(TEXT("Engine test mesh"), Mesh))
+	{
+		return false;
+	}
+	Fixture.Player->GetMesh()->SetSkeletalMesh(Mesh);
+	Fixture.Player->GetMesh()->SetAnimInstanceClass(UAnimInstance::StaticClass());
+	UAnimInstance* Anim = Fixture.Player->GetMesh()->GetAnimInstance();
+	UAnimSequence* Sequence = NewObject<UAnimSequence>();
+	Sequence->SetSkeleton(Mesh->GetSkeleton());
+	IAnimationDataController& Controller = Sequence->GetController();
+	Controller.OpenBracket(FText::FromString(TEXT("Test montage")), false);
+	Controller.InitializeModel();
+	Controller.SetNumberOfFrames(FFrameNumber(30), false);
+	Controller.CloseBracket(false);
+	Sequence->WaitOnExistingCompression();
+	UAnimMontage* Montage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Sequence, TEXT("DefaultSlot"));
+	if (!TestNotNull(TEXT("Animation instance"), Anim) || !TestNotNull(TEXT("Transient montage"), Montage))
+	{
+		return false;
+	}
+	for (bool bStop : {false, true})
+	{
+		if (!TestTrue(TEXT("Montage tree starts"), Fixture.Start([Montage, bStop](UStateTreeState& Root)
+		{
+			auto& Task = Root.AddTask<FCombatForgeTaskPlayMontage>();
+			Task.GetInstanceData().Montage = Montage;
+			Task.GetNode().bStopMontageOnExit = bStop;
+			Task.GetNode().ExitBlendOutTime = 0.0f;
+		})))
+		{
+			return false;
+		}
+		TestTrue(TEXT("Entry plays the montage"), Anim->Montage_IsPlaying(Montage));
+		Fixture.Component->StopLogic(TEXT("Test finished"));
+		TestEqual(TEXT("Exit honors the stop setting"), Anim->Montage_IsActive(Montage), !bStop);
+		Anim->Montage_Stop(0.0f, Montage);
+	}
 	return true;
 }
 

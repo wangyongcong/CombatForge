@@ -13,7 +13,7 @@ UE_DEFINE_GAMEPLAY_TAG(CombatForge_Source_TaskFaceTarget, "CombatForge.Source.Ta
 FCombatForgeTaskFaceTarget::FCombatForgeTaskFaceTarget()
 {
 	bShouldCallTick = true;
-	bShouldCopyBoundPropertiesOnTick = false;
+	bShouldCopyBoundPropertiesOnTick = true;
 	bShouldCopyBoundPropertiesOnExitState = false;
 #if WITH_EDITORONLY_DATA
 	bConsideredForCompletion = false;
@@ -61,22 +61,25 @@ EStateTreeRunStatus FCombatForgeTaskFaceTarget::UpdateFacing(FStateTreeExecution
 	}
 
 	UCombatForgeCharacterState* CharacterState = Character->GetSharedCharacterState();
-	AActor* Target = InstanceData.TargetActor == nullptr ? CharacterState->LockedOnTarget : InstanceData.TargetActor;
-	if (Target == nullptr)
+	AActor* Target = IsValid(InstanceData.TargetActor) ? InstanceData.TargetActor.Get() : nullptr;
+	if (Target == nullptr && !IsValid(CharacterState->LockedOnTarget))
 	{
 		Character->ClearFacingRequest(InstanceData.SourceTag);
 		return EStateTreeRunStatus::Running;
 	}
 
+	const EFacingTargetType TargetType = Target ? EFacingTargetType::ExplicitActor : EFacingTargetType::LockedOnTarget;
 	const FCombatForgeFacingRequest& ActiveRequest = CharacterState->FacingRequest;
-	if (ActiveRequest.bActive && ActiveRequest.SourceTag == InstanceData.SourceTag)
+	if (ActiveRequest.bActive && ActiveRequest.SourceTag == InstanceData.SourceTag
+		&& ActiveRequest.TargetType == TargetType && ActiveRequest.TargetActor.Get() == Target)
 	{
 		return EStateTreeRunStatus::Running;
 	}
 
 	FCombatForgeFacingRequest Request;
 	Request.SourceTag = InstanceData.SourceTag;
-	Request.TargetType = EFacingTargetType::LockedOnTarget;
+	Request.TargetType = TargetType;
+	Request.TargetActor = Target;
 	Request.FacingSocketName = InstanceData.FacingSocketName;
 	Request.TurnMode = InstanceData.TurnMode;
 	Request.TurnSpeed = InstanceData.FacingTurnSpeed;

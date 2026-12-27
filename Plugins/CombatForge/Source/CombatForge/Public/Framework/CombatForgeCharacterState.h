@@ -40,7 +40,8 @@ enum class EFacingTargetType : uint8
 {
 	LockedOnTarget,
 	MovementInput,
-	ExplicitYaw
+	ExplicitYaw,
+	ExplicitActor UMETA(Hidden)
 };
 
 UENUM(BlueprintType)
@@ -95,11 +96,14 @@ struct COMBATFORGE_API FCombatForgeFacingRequest
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Transient, Category = "Facing")
 	EFacingTargetType TargetType = EFacingTargetType::LockedOnTarget;
 
-	/** Absolute yaw for ExplicitYaw, or a signed offset from the calculated direction for LockedOnTarget. */
+	UPROPERTY(Transient)
+	TWeakObjectPtr<AActor> TargetActor;
+
+	/** Absolute yaw for ExplicitYaw, or a signed offset from the direction to the target actor. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Transient, Category = "Facing")
 	float TargetYaw = 0.0f;
 
-	/** Optional socket used to offset the facing origin laterally toward the locked-on target. */
+	/** Optional socket used to offset the facing origin laterally toward the target. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Transient, Category = "Facing")
 	FName FacingSocketName;
 
