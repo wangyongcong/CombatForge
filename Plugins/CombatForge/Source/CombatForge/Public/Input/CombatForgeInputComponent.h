@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
@@ -30,6 +30,8 @@ public:
 
 	/** Removes a pending event together with every other event from the same physical input. */
 	void ConsumePendingEvent(int32 Index);
+	bool IsPending(const FCombatForgeInputEvent& Command) const;
+	void ConsumePendingInput(uint32 InputId);
 
 	void ClearPendingEvents();
 
@@ -44,6 +46,7 @@ protected:
 	// virtual void ResetCurrentInputEvents();
 	/** Runs once per fixed input step. */
 	virtual void StepInput() {}
+	int32 GetInputFrame() const { return CurrentFrame; }
 	uint32 AllocateInputId() { return ++LastInputId; }
 	void EmitInputEvent(FGameplayTag EventTag, int32 BufferFrames, uint32 InputId);
 	// void BroadcastInputEvents(const TArray<FCombatForgeInputEvent>& InputEvents) const;

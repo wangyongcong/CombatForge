@@ -184,6 +184,9 @@ struct FCombatForgeInputTagBinding
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat|Input")
 	TObjectPtr<UInputAction> InputAction = nullptr;
+
+	bool bHeld = false;
+	int32 ReleaseFrame = INDEX_NONE;
 };
 
 USTRUCT(BlueprintType)

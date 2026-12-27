@@ -1,5 +1,6 @@
 #include "RobotPlayerCharacter.h"
 #include "AbilitySystemComponent.h"
+#include "Ability/CombatForgeAttributeSet.h"
 #include "RobotActionAbility.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StateTreeComponent.h"
@@ -26,7 +27,7 @@ ARobotPlayerCharacter::ARobotPlayerCharacter()
 	Katana->SetupAttachment(GetMesh(), TEXT("hand_r"));
 	Katana->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ActionsInput = CreateDefaultSubobject<UCombatForgeActionInput>(TEXT("ActionInput"));
-	Abilities = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("Abilities"));
+	GetAttributeSet()->InitWalkSpeed(GetCharacterMovement()->MaxWalkSpeed);
 	Decisions = CreateDefaultSubobject<UStateTreeComponent>(TEXT("Decisions"));
 	Decisions->SetStartLogicAutomatically(false);
 }
@@ -41,8 +42,7 @@ void ARobotPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInp
 void ARobotPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-	Abilities->InitAbilityActorInfo(this, this);
-	ActionHandle = Abilities->GiveAbility(FGameplayAbilitySpec(URobotActionAbility::StaticClass()));
+	ActionHandle = GetAbilitySystemComponent()->GiveAbility(FGameplayAbilitySpec(URobotActionAbility::StaticClass()));
 	Decisions->SetStateTree(PlayerTree);
 	Decisions->StartLogic();
 }

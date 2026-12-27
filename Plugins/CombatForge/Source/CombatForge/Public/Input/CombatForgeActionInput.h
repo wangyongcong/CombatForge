@@ -23,11 +23,13 @@ public:
 	void SetInputActionBinding(const UInputAction* InputAction, const FGameplayTag& EventTag);
 	void ClearInputActionBindings();
 	bool TriggerInputAction(const UInputAction* InputAction);
+	bool IsStartedTagActive(FGameplayTag Tag) const;
+	bool IsStartedTagActiveOrRecentlyReleased(FGameplayTag Tag, float GraceSeconds) const;
 
 protected:
 	virtual void BeginPlay() override;
 
-	bool EmitBoundInputEvent(const UInputAction* InputAction, FGameplayTag FCombatForgeInputTagBinding::* EventTag);
+	bool EmitBoundInputEvent(const UInputAction* InputAction, ETriggerEvent TriggerEvent);
 
 	UPROPERTY(BlueprintReadOnly, Category = "Combat|Input")
 	TObjectPtr<ACombatForgeCharacter> OwnerCharacter;

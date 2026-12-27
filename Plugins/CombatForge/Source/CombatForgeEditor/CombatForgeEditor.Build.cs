@@ -18,6 +18,12 @@ public class CombatForgeEditor : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
+			"AIModule",
+			"GameplayAbilities",
+			"GameplayStateTreeModule",
+			"StateTreeModule",
+			"StateTreeEditorModule",
+			"PropertyBindingUtils",
 			"PropertyEditor",
 			"Slate",
 			"SlateCore",

@@ -1,109 +1,50 @@
-# CombatSystemFramework.md Design Doc
+---
+id: combat_system_framework
+title: CombatForge Gameplay Framework
+domain: combat
+status: baseline
+owner: gameplay-engineering
+last_updated: 2026-12-25
+summary: Ownership and runtime flow for the UE 5.9 port of Shawarma's reusable player and AI combat systems.
+---
 
-## Summary
+# CombatForge Gameplay Framework
 
-Create Doc/CombatSystemFramework.md as the high-level architecture contract for the reusable
-CombatForge gameplay framework. The document should define system ownership and runtime data
-flow across input, StateTree, GAS, animation, character/controller, and AI. It should be
-written as a framework-level design doc, not an implementation tutorial.
+## Ownership
 
-Use the existing repo document style: short metadata header, concise summary, explicit
-ownership boundaries, and clear terminology for commands, states, and system responsibilities.
+The CombatForge plugin supplies reusable C++ mechanics. Games supply input mappings, abilities, Choosers, animations and authored StateTrees. Game-specific rules and assets live in the game module or project content.
 
-## Key Content
+| Owner | Responsibility |
+| --- | --- |
+| Enhanced Input and `UCombatForgeInputComponent` | Interpret physical input and keep pending commands in emission order. |
+| StateTree | Choose legal states and transitions for players and AI. Tasks request movement, ability activation and other gameplay actions. |
+| `ACombatForgeCharacter` | Own the ability system component (ASC), attributes and shared `UCombatForgeCharacterState`. Character Movement supplies physical facts such as velocity and falling. |
+| Gameplay Ability System (GAS) | Grant and execute abilities, enforce costs and cooldowns, apply effects and emit cues. |
+| Animation | Read the approved state snapshot through `UpdateAnimState`. Montage notifies signal events and windows. The animation graph has no authority over legality or transitions. |
 
-- Introduce the framework purpose and scope:
-    - reusable action-game foundation for player and AI characters
-    - StateTree as the only state machine system for both player and AI
-    - GAS as the ability/attribute/effect system
-    - UCombatForgeInputComponent as the gameplay-facing input abstraction
-- Define core public classes with CombatForge prefix:
-    - ACombatForgeCharacter
-    - ACombatForgeController
-    - ACombatForgeAIController
-    - UCombatForgeInputComponent
-- Document UCombatForgeInputComponent as the common interface with two implementations:
-    - MUGEN-style command input implementation
-    - simple buffered-command implementation
-- Define the StateTree contract:
-    - reads pending commands and gameplay facts from shared context
-    - decides legality, priority, and transitions
-    - executes side effects via tasks
-    - never owns input storage directly
-- Define the GAS contract:
-    - attributes, costs, cooldowns, gameplay effects, ability execution
-    - state machine may trigger abilities, but does not replace ability logic
-- Define animation contract:
-    - gameplay writes locomotion/action state snapshot
-    - ABP observes gameplay-approved state and movement facts
-    - ABP does not own authoritative gameplay decisions
-- Define AI contract:
-    - AI uses StateTree too, not behavior tree
-    - AI writes requests/intent through the same gameplay context model when possible
+`ACombatForgeController` is the existing abstract player controller. The port also supplies `ACombatForgePlayerController` for Enhanced Input mapping contexts. `ACombatForgePlayerCharacter` owns a `UCombatForgeCharacterStateTree`. `ACombatForgeAIController` owns a `UCombatForgeCharacterAIStateTree` that its possessed `ACombatForgeAICharacter` can access. Both schemas expose the character and its shared state. The AI schema also exposes the controller.
 
-## Recommended Sections
+## Player input and events
 
-- Title and metadata
-- Summary
-- Goals and non-goals
-- Input pipeline
-- GAS ownership
-- Animation data flow
-- AI data flow
-- Gameplay tag taxonomy
-- Example runtime flows
-- Debug expectations
-- Extension points / deferred systems
+Use one input component per character. `UCombatForgeActionInput` maps action edges directly to tags. The optional `UCombatForgeCommandInput` matches authored MUGEN-style sequences. Both implementations keep a bounded list of commands with an event tag, input ID, issue frame and lifetime. Expiry uses fixed steps in the owning character's dilated time. Several matches can describe one physical press.
 
-## Concrete Guidance To Capture
+A running player tree receives each new command as a StateTree event with its input record as payload. Active tasks register handlers in shared state on entry and unregister them on exit. Process Event dispatches by tag to registered handlers. Resolve Input Ability tries the authored ability tags in order. Both tasks check that the command is still pending. Consumption removes every reading of that press. A rejected command stays pending until consumed, cleared, displaced or expired. The bridge does not automatically resend it when a window opens. Direct StateTree event transitions bypass these task checks.
 
-- Request tags and state tags must be separate namespaces:
-    - Command.*
-    - State.*
-    - Status.*
-- Preferred runtime flow:
-    - input action -> input component emits command -> shared context stores pending command ->
-    StateTree accepts/rejects -> task performs gameplay action -> movement/GAS update facts
-    -> ABP observes final state
-- Character movement and movement mode remain authoritative for physical locomotion facts such
-as grounded/falling
-- No custom movement component or custom anim instance is required in v1; leave them as future
-extension points
-- StateTree should read shared state/context rather than being called like an event dispatcher
-- Avoid duplicate state machines between gameplay and animation
+For example, a roll press emits `CombatForge.Event.Roll`. An eligible state can map the event to a granted roll ability. If GAS accepts activation, Resolve Input Ability consumes the press and requests the configured transition. Ability lifecycle events let the tree advance. Movement and shared state provide the animation facts.
 
-## Example Scenarios
+Pending input and accepted combo input have distinct lifetimes. Shawarma's buffered handler accepts a tag during the input window and places it in the shared character's FIFO. During the transition window, Attack drains accepted tags until a mapped chain ability starts or the queue empties. An ability handler can also defer activation until Fall. Reworking these rules and retrying early commands are deferred until baseline verification.
 
-- Jump:
-    - input emits Command.Jump
-    - StateTree validates grounded/not blocked
-    - enter-state task calls Jump()
-    - movement mode changes to falling
-    - ABP observes airborne state
-- Roll:
-    - input emits Command.Roll
-    - StateTree validates state and resource conditions
-    - task activates roll logic or roll GAS ability
-    - ABP observes roll/action state
-- AI attack:
-    - AI StateTree chooses attack state
-    - task activates attack ability or action
-    - completion delegate/event advances state
+## AI flow
 
-## Test/Acceptance Criteria For The Doc
+For an enemy tree using tasks that require `UCombatForgeEnemyState`, configure that class as the schema's character state and use a pawn with the matching shared state. Evaluate Target updates tactical facts. The tree can approach, circle or retreat, then use Try Use Ability to evaluate a Chooser against those facts. An optional activation gate can delay commitment. GAS executes the selected ability and the tree responds to its events. The imported weighted selection still uses random draws, so deterministic replay of AI choices remains open.
 
-- The document clearly assigns ownership for input, state transitions, abilities, animation,
-and AI
-- The document defines all main public framework classes named above
-- The document explains the shared command-buffer concept independently of the two input
-implementations
-- The document includes at least one player flow and one AI flow
-- The document explicitly states the deferred decision on custom movement component and custom
-anim instance
+## Tags and integration differences
 
-## Assumptions
+- Treat an input request or `CombatForge.Event.*` notification as a signal. Use `CombatForge.State.*` for active facts and windows. Keep ability, cooldown and effect tags distinct. The port retains counted character state tags alongside ASC tags.
+- Bind each movement or look axis once. `CombatForge.Input.Move` and `CombatForge.Input.Look` use direct action input. On the reusable player, `CombatForge.Event.Move` and `CombatForge.Event.Look` route 2D values and stop events through the tree. The Robot 3 sandbox retains its own tree and input consumption.
+- Hit, guard and guard break use the equipment owner's `EquippedWeapon` gameplay tag. Guard break selects the broken guard reaction through a Chooser. No Shawarma inventory or weapon montage base is required. Target tracing uses the controller viewpoint or the actor transform.
+- A custom movement component and a custom animation instance remain optional extensions. GAS tag consolidation, combo changes and AI hardening belong to the subsequent refactor.
 
-- File path: Doc/CombatSystemFramework.md
-- Document should be framework-oriented and reusable across multiple games built on CombatForge
-- GAS is the required system for abilities/attributes/effects; StateTree remains the required
-state-machine system
+## Verification
+
+Use the input timeline and verbose pending-input logs to distinguish recognition, expiry and eviction. Inspect the active StateTree state, handler tags, character windows and GAS activation result when a command fails. The `CombatForge.*` automation suite covers input, StateTree event consumption, ability selection and combat primitives. Verify authored transitions, montage timing and gameplay feel in PIE.

@@ -65,6 +65,8 @@ void UCombatForgeActionInput::SetInputActionBinding(const UInputAction* InputAct
 		if (Binding.InputAction == InputAction)
 		{
 			Binding.EventTag = EventTag;
+			Binding.bHeld = false;
+			Binding.ReleaseFrame = INDEX_NONE;
 			return;
 		}
 	}
@@ -79,23 +81,65 @@ void UCombatForgeActionInput::ClearInputActionBindings()
 	InputActionBindings.Reset();
 }
 
-bool UCombatForgeActionInput::EmitBoundInputEvent(const UInputAction* InputAction, FGameplayTag FCombatForgeInputTagBinding::* EventTag)
+bool UCombatForgeActionInput::EmitBoundInputEvent(const UInputAction* InputAction, ETriggerEvent TriggerEvent)
+{
+	for (FCombatForgeInputTagBinding& Binding : InputActionBindings)
+	{
+		if (Binding.InputAction != InputAction || !Binding.EventTag.IsValid())
+		{
+			continue;
+		}
+
+		FGameplayTag EventTag = Binding.EventTag;
+		if (TriggerEvent == ETriggerEvent::Started)
+		{
+			Binding.bHeld = true;
+		}
+		else if (TriggerEvent == ETriggerEvent::Completed || TriggerEvent == ETriggerEvent::Canceled)
+		{
+			if (Binding.bHeld)
+			{
+				Binding.bHeld = false;
+				Binding.ReleaseFrame = GetInputFrame();
+			}
+			EventTag = TriggerEvent == ETriggerEvent::Completed ? Binding.CompletedTag : Binding.CanceledTag;
+		}
+
+		if (!EventTag.IsValid())
+		{
+			return false;
+		}
+		EmitInputEvent(EventTag, Binding.BufferFrames, AllocateInputId());
+		return true;
+	}
+	return false;
+}
+
+bool UCombatForgeActionInput::IsStartedTagActive(FGameplayTag Tag) const
+{
+	return IsStartedTagActiveOrRecentlyReleased(Tag, 0.0f);
+}
+
+bool UCombatForgeActionInput::IsStartedTagActiveOrRecentlyReleased(FGameplayTag Tag, float GraceSeconds) const
 {
 	for (const FCombatForgeInputTagBinding& Binding : InputActionBindings)
 	{
-		if (Binding.InputAction == InputAction && (Binding.*EventTag).IsValid())
+		if (Binding.EventTag != Tag)
 		{
-			EmitInputEvent(Binding.*EventTag, Binding.BufferFrames, AllocateInputId());
+			continue;
+		}
+		if (Binding.bHeld || (GraceSeconds > 0.0f && Binding.ReleaseFrame != INDEX_NONE
+			&& static_cast<float>((GetInputFrame() - Binding.ReleaseFrame) * StepSeconds) <= GraceSeconds))
+		{
 			return true;
 		}
 	}
-
 	return false;
 }
 
 bool UCombatForgeActionInput::TriggerInputAction(const UInputAction* InputAction)
 {
-	return EmitBoundInputEvent(InputAction, &FCombatForgeInputTagBinding::EventTag);
+	return EmitBoundInputEvent(InputAction, ETriggerEvent::None);
 }
 
 void UCombatForgeActionInput::HandleInputMove(const FInputActionValue& Value)
@@ -136,16 +180,16 @@ void UCombatForgeActionInput::HandleInputLook(const FInputActionValue& Value)
 
 void UCombatForgeActionInput::HandleInputAction(const FInputActionInstance& ActionInstance)
 {
-	EmitBoundInputEvent(ActionInstance.GetSourceAction(), &FCombatForgeInputTagBinding::EventTag);
+	EmitBoundInputEvent(ActionInstance.GetSourceAction(), ETriggerEvent::Started);
 }
 
 void UCombatForgeActionInput::HandleInputCompleted(const FInputActionInstance& ActionInstance)
 {
-	EmitBoundInputEvent(ActionInstance.GetSourceAction(), &FCombatForgeInputTagBinding::CompletedTag);
+	EmitBoundInputEvent(ActionInstance.GetSourceAction(), ETriggerEvent::Completed);
 }
 
 void UCombatForgeActionInput::HandleInputCanceled(const FInputActionInstance& ActionInstance)
 {
-	EmitBoundInputEvent(ActionInstance.GetSourceAction(), &FCombatForgeInputTagBinding::CanceledTag);
+	EmitBoundInputEvent(ActionInstance.GetSourceAction(), ETriggerEvent::Canceled);
 }
 

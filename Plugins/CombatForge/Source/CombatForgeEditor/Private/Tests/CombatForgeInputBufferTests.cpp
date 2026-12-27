@@ -1446,6 +1446,52 @@ bool FCombatForgePendingHitStopTest::RunTest(const FString& Parameters)
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeGuardInputTest,
+	"CombatForge.Input.Action.GuardHoldAndRelease",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeGuardInputTest::RunTest(const FString& Parameters)
+{
+	CombatForgeInputTestHelpers::FActionInputFixture Fixture;
+	if (!TestTrue(TEXT("Fixture initializes"), Fixture.Initialize()))
+	{
+		return false;
+	}
+
+	const FGameplayTag Guard = CombatForgeTags::CombatForge_Event_GuardStarted;
+	constexpr float Grace = 2.0f / 60.0f;
+	UCombatForgeActionInput* Input = Fixture.Input;
+	Input->SetInputActionBinding(Fixture.ActionX, Guard);
+	Input->SetInputActionBinding(Fixture.ActionY, Guard);
+	Fixture.Start();
+	TestFalse(TEXT("No grace before a press"), Input->IsStartedTagActiveOrRecentlyReleased(Guard, Grace));
+	TestTrue(TEXT("A synthetic command is emitted"), Input->TriggerInputAction(Fixture.ActionX));
+	TestFalse(TEXT("A synthetic command never latches a hold"), Input->IsStartedTagActive(Guard));
+	Fixture.Send(Fixture.ActionX);
+	Fixture.TickFrames(8);
+	TestTrue(TEXT("A hold outlives the buffered press"), Input->IsStartedTagActive(Guard));
+	Fixture.Send(Fixture.ActionY);
+	Fixture.Send(Fixture.ActionX, ETriggerEvent::Canceled);
+	TestTrue(TEXT("Another binding is still down"), Input->IsStartedTagActive(Guard));
+	Fixture.Send(Fixture.ActionY, ETriggerEvent::Completed);
+	TestFalse(TEXT("Release clears a hold without a release tag"), Input->IsStartedTagActive(Guard));
+	Fixture.Actor->CustomTimeDilation = 0.001f;
+	Fixture.TickFrames(30);
+	Fixture.Actor->CustomTimeDilation = 1.0f;
+	Fixture.TickFrames(2);
+	TestTrue(TEXT("Grace includes its final character step"), Input->IsStartedTagActiveOrRecentlyReleased(Guard, Grace));
+	Fixture.TickFrames(1);
+	TestFalse(TEXT("Grace expires on the next step"), Input->IsStartedTagActiveOrRecentlyReleased(Guard, Grace));
+	Fixture.Send(Fixture.ActionX);
+	Fixture.Send(Fixture.ActionX, ETriggerEvent::Canceled);
+	TestFalse(TEXT("Cancel clears a hold without a cancel tag"), Input->IsStartedTagActive(Guard));
+	Fixture.Send(Fixture.ActionY);
+	Input->ClearInputActionBindings();
+	TestFalse(TEXT("Clearing removes holds and grace"), Input->IsStartedTagActiveOrRecentlyReleased(Guard, Grace));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FCombatForgePendingReleaseTest,
 	"CombatForge.Input.Pending.ReleaseEvents",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -1546,7 +1592,10 @@ bool FCombatForgePendingCommandTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	TestTrue(TEXT("The longer sequence is listed first"), Events[0].EventTag == CombatForgeTags::CombatForge_Input_Move);
+	const FCombatForgeInputEvent Alternative = Events[1];
+	TestTrue(TEXT("The alternative can still be claimed"), Fixture.Input->IsPending(Alternative));
 	Fixture.Input->ConsumePendingEvent(0);
+	TestFalse(TEXT("A queued alternative cannot claim the same press twice"), Fixture.Input->IsPending(Alternative));
 	TestEqual(TEXT("Using one reading of a press discards the other"), Fixture.Input->GetPendingEvents().Num(), 0);
 
 	EnterSequence();

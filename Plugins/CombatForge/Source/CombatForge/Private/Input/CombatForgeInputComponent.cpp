@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "Input/CombatForgeInputComponent.h"
@@ -55,7 +55,19 @@ void UCombatForgeInputComponent::SetInputLogger(ICombatForgeInputLogger* InInput
 
 void UCombatForgeInputComponent::ConsumePendingEvent(int32 Index)
 {
-	const uint32 InputId = PendingEvents[Index].InputId;
+	ConsumePendingInput(PendingEvents[Index].InputId);
+}
+
+bool UCombatForgeInputComponent::IsPending(const FCombatForgeInputEvent& Command) const
+{
+	return PendingEvents.ContainsByPredicate([&Command](const FCombatForgeInputEvent& Event)
+	{
+		return Event.InputId == Command.InputId && Event.EventTag == Command.EventTag;
+	});
+}
+
+void UCombatForgeInputComponent::ConsumePendingInput(uint32 InputId)
+{
 	PendingEvents.RemoveAll([InputId](const FCombatForgeInputEvent& Event) { return Event.InputId == InputId; });
 }
 

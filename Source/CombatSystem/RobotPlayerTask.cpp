@@ -13,7 +13,7 @@ EStateTreeRunStatus FRobotPlayerTask::Tick(FStateTreeExecutionContext& Context, 
 {
 	using namespace CombatForgeTags;
 	ARobotPlayerCharacter& Player = *CastChecked<ARobotPlayerCharacter>(&*Context.GetOwner());
-	if (Player.Abilities->FindAbilitySpecFromHandle(Player.ActionHandle)->IsActive())
+	if (Player.GetAbilitySystemComponent()->FindAbilitySpecFromHandle(Player.ActionHandle)->IsActive())
 	{
 		return EStateTreeRunStatus::Running;
 	}
@@ -49,7 +49,7 @@ EStateTreeRunStatus FRobotPlayerTask::Tick(FStateTreeExecutionContext& Context, 
 			else if (Player.Actions.Contains(Event))
 			{
 				Player.SetCurrentStateTag(Event);
-				Player.Abilities->TryActivateAbility(Player.ActionHandle);
+				Player.GetAbilitySystemComponent()->TryActivateAbility(Player.ActionHandle);
 			}
 		}
 	}

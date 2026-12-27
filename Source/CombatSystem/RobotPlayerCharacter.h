@@ -1,6 +1,5 @@
 #pragma once
 
-#include "AbilitySystemInterface.h"
 #include "GameplayAbilitySpecHandle.h"
 #include "Framework/CombatForgeCharacter.h"
 #include "Input/CombatForgeInputTypes.h"
@@ -11,13 +10,12 @@ class UStateTree;
 class UStateTreeComponent;
 
 UCLASS()
-class ARobotPlayerCharacter : public ACombatForgeCharacter, public IAbilitySystemInterface
+class ARobotPlayerCharacter : public ACombatForgeCharacter
 {
 	GENERATED_BODY()
 
 public:
 	ARobotPlayerCharacter();
-	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override { return Abilities; }
 	virtual void BeginPlay() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
@@ -42,9 +40,6 @@ public:
 
 	UPROPERTY(VisibleAnywhere, Category = "Input")
 	TObjectPtr<class UCombatForgeActionInput> ActionsInput;
-
-	UPROPERTY(VisibleAnywhere, Category = "Ability")
-	TObjectPtr<UAbilitySystemComponent> Abilities;
 
 	UPROPERTY(VisibleAnywhere, Category = "State")
 	TObjectPtr<UStateTreeComponent> Decisions;

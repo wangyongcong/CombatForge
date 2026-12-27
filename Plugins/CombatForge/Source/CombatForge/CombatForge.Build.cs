@@ -18,11 +18,19 @@ public class CombatForge : ModuleRules
 			"GameplayStateTreeModule",
 			"GameplayAbilities",
 			"GameplayTags",
-			"GameplayTasks"
+			"GameplayTasks",
+			"AIModule",
+			"MotionWarping",
+			"MeleeTrace",
+			"Chooser",
+			"Niagara"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
+			"EngineCameras",
+			"NavigationSystem",
+			"GameplayMessageRuntime",
 			"Slate",
 			"SlateCore"
 		});
