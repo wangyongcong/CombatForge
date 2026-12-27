@@ -7,7 +7,6 @@
 #include "CombatForgePlayerCharacter.generated.h"
 
 class UCombatForgeTargetSensorComponent;
-struct FInputActionValue;
 
 UCLASS(BlueprintType, Blueprintable)
 class COMBATFORGE_API ACombatForgePlayerCharacter : public ACombatForgeCharacter
@@ -17,6 +16,7 @@ class COMBATFORGE_API ACombatForgePlayerCharacter : public ACombatForgeCharacter
 public:
 	ACombatForgePlayerCharacter(const FObjectInitializer& ObjectInitializer);
 	virtual void PostInitializeComponents() override;
+	virtual void NotifyControllerChanged() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 	UFUNCTION(BlueprintCallable, Category = "CombatForge|Parry")
@@ -40,7 +40,4 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Targeting")
 	TObjectPtr<UCombatForgeTargetSensorComponent> TargetSensor;
-
-private:
-	void SendAxisEvent(const FInputActionValue& Value, FGameplayTag Tag);
 };

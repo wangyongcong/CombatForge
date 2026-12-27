@@ -11,10 +11,7 @@ enum class EStateTreeRunStatus : uint8;
 struct FStateTreeSharedEvent;
 struct FStateTreeExecutionContext;
 
-/**
- * Processes StateTree input events from the current event queue.
- * Handles optional move/look input and state-configured event processing.
- */
+/** Dispatches discrete StateTree events to handlers registered by active tasks. */
 USTRUCT(meta = (DisplayName = "Process Event", Category = "CombatForge"))
 struct COMBATFORGE_API FCombatForgeTaskProcessEvent : public FCombatForgeTaskBase
 {

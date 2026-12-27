@@ -226,6 +226,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Transient, Category = "State")
 	FVector Acceleration = FVector::ZeroVector;
 
+	void UpdateMovementInput(const FVector2D& Axis, double ControlYaw);
+
+	/** Camera-relative intent in world space, independent of movement permission and velocity. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Transient, Category = "State")
 	FVector2D MovementInput = FVector2D::ZeroVector;
 

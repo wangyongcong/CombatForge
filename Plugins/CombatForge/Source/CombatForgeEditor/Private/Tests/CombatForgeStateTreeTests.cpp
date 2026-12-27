@@ -8,6 +8,7 @@
 #include "Common/CombatForgeGameplayTags.h"
 #include "Components/StateTreeAIComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "EnhancedInputComponent.h"
 #include "Framework/CombatForgeAICharacter.h"
 #include "Framework/CombatForgeAIController.h"
 #include "Framework/CombatForgePlayerCharacter.h"
@@ -18,6 +19,7 @@
 #include "StateTree.h"
 #include "StateTree/CombatForgeCharacterAISchema.h"
 #include "StateTree/CombatForgeCharacterSchema.h"
+#include "StateTree/CombatForgeCharacterStateTree.h"
 #include "StateTreeCompiler.h"
 #include "StateTreeCompilerLog.h"
 #include "StateTreeEditorData.h"
@@ -338,6 +340,107 @@ bool FCombatForgeStateTreeMontageTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Exit honors the stop setting"), Anim->Montage_IsActive(Montage), !bStop);
 		Anim->Montage_Stop(0.0f, Montage);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeGroundMovementTest,
+	"CombatForge.StateTree.GroundMovement",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeGroundMovementTest::RunTest(const FString& Parameters)
+{
+	using namespace CombatForgeTags;
+	UStateTree* Tree = LoadObject<UStateTree>(nullptr, TEXT("/CombatForge/StateTree/ST_GroundLocomotion.ST_GroundLocomotion"));
+	FTestWorldWrapper World;
+	if (!TestNotNull(TEXT("Ground locomotion tree"), Tree)
+		|| !World.CreateTestWorld(EWorldType::Game) || !World.BeginPlayInTestWorld())
+	{
+		return false;
+	}
+
+	ACombatForgePlayerCharacter* Player = World.GetTestWorld()->SpawnActorDeferred<ACombatForgePlayerCharacter>(
+		ACombatForgePlayerCharacter::StaticClass(), FTransform::Identity);
+	UCombatForgeActionInput* Input = NewObject<UCombatForgeActionInput>(Player);
+	Player->AddInstanceComponent(Input);
+	Input->RegisterComponent();
+	auto AddAxis = [Input](FGameplayTag Tag)
+	{
+		FCombatForgeInputTagBinding& Axis = Input->InputDirectionBindings.AddDefaulted_GetRef();
+		Axis.EventTag = Tag;
+		Axis.InputAction = NewObject<UInputAction>();
+		Axis.InputAction->ValueType = EInputActionValueType::Axis2D;
+		return Axis.InputAction.Get();
+	};
+	const UInputAction* Move = AddAxis(CombatForge_Event_Move);
+	const UInputAction* Look = AddAxis(CombatForge_Event_Look);
+	auto* Component = CastChecked<UCombatForgeCharacterStateTree>(Player->GetStateTreeComponent());
+	Component->SetStateTree(Tree);
+	Player->FinishSpawning(FTransform::Identity);
+	AAIController* Controller = World.GetTestWorld()->SpawnActor<AAIController>();
+	Controller->Possess(Player);
+	Controller->SetActorTickEnabled(false);
+	UEnhancedInputComponent* Enhanced = NewObject<UEnhancedInputComponent>(Player);
+	Player->SetupPlayerInputComponent(Enhanced);
+	auto Send = [Enhanced](const UInputAction* Action, ETriggerEvent Trigger, FVector2D Axis)
+	{
+		struct FAxisSample : FInputActionInstance
+		{
+			FAxisSample(const UInputAction* Action, ETriggerEvent Trigger, FVector2D Axis) : FInputActionInstance(Action)
+			{
+				TriggerEvent = Trigger;
+				Value = FInputActionValue(Axis);
+			}
+		};
+		for (const auto& Binding : Enhanced->GetActionEventBindings())
+		{
+			if (Binding->GetAction() == Action && Binding->GetTriggerEvent() == Trigger)
+			{
+				Binding->Execute(FAxisSample(Action, Trigger, Axis));
+			}
+		}
+	};
+
+	const UCombatForgeCharacterState& State = Player->GetCharacterState();
+	auto Tick = [&World]() { World.TickTestWorld(1.0f / 60.0f); };
+	Tick();
+	TestTrue(TEXT("Starts idle"), Component->IsRunning() && !State.bIsMoving);
+	const FVector2D Forward(0.0, 0.5);
+	Send(Move, ETriggerEvent::Triggered, Forward);
+	Send(Look, ETriggerEvent::Triggered, Forward);
+	TestEqual(TEXT("Move bypasses the event queue"), Component->ConsumeQueuedEventsByTag(CombatForge_Event_Move), 0);
+	TestEqual(TEXT("Look bypasses the event queue"), Component->ConsumeQueuedEventsByTag(CombatForge_Event_Look), 0);
+	Tick();
+	TestTrue(TEXT("Move activates from intent"), State.bHasMovementInput && State.bIsMoving);
+	TestTrue(TEXT("Look remains available to the tree"), State.bHasLookInput && State.LookInput == Forward);
+	Tick();
+	TestTrue(TEXT("Held analog movement applies once"), Player->GetLastMovementInputVector().Equals(FVector(0.5, 0, 0)));
+	Controller->SetControlRotation(FRotator(0, 90, 0));
+	Tick();
+	TestTrue(TEXT("Held direction follows camera yaw"), Player->GetLastMovementInputVector().Equals(FVector(0, 0.5, 0)));
+
+	Component->StopLogic(TEXT("Leave locomotion"));
+	Tick();
+	TestTrue(TEXT("No active movement task, no movement applied"), !State.bIsMoving && Player->GetLastMovementInputVector().IsNearlyZero());
+	Component->StartLogic();
+	TestTrue(TEXT("Held input selects Move on re-entry"), State.bIsMoving);
+	Send(Move, ETriggerEvent::Completed, Forward);
+	Send(Look, ETriggerEvent::Canceled, Forward);
+	Tick();
+	TestTrue(TEXT("Release returns to Idle"), !State.bHasMovementInput && !State.bIsMoving && Player->GetLastMovementInputVector().IsNearlyZero());
+	TestTrue(TEXT("Canceled look clears"), !State.bHasLookInput && State.LookInput.IsNearlyZero());
+	Send(Move, ETriggerEvent::Triggered, Forward);
+	Tick();
+	Send(Move, ETriggerEvent::Canceled, Forward);
+	Tick();
+	TestTrue(TEXT("Canceled movement returns to Idle"), !State.bIsMoving && State.MovementInput.IsNearlyZero());
+	Send(Move, ETriggerEvent::Triggered, Forward);
+	Send(Look, ETriggerEvent::Triggered, Forward);
+	Tick();
+	Controller->UnPossess();
+	Tick();
+	TestTrue(TEXT("Controller loss clears held axes"), !State.bHasMovementInput && !State.bHasLookInput && !State.bIsMoving);
+	TestTrue(TEXT("Axes never become pending commands"), Input->GetPendingEvents().IsEmpty());
 	return true;
 }
 

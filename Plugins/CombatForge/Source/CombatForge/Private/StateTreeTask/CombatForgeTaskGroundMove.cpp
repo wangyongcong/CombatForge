@@ -11,7 +11,7 @@
 
 FCombatForgeTaskGroundMove::FCombatForgeTaskGroundMove()
 {
-	bShouldCallTickOnlyOnEvents = true;
+	bShouldCallTick = true;
 	bShouldCopyBoundPropertiesOnTick = false;
 	bShouldCopyBoundPropertiesOnExitState = false;
 }

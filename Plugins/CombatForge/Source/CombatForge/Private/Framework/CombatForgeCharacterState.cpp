@@ -106,6 +106,16 @@ bool FCombatForgeEventHandlerQueue::ProcessEvent(ACombatForgeCharacter* Characte
 	return bHandled;
 }
 
+void UCombatForgeCharacterState::UpdateMovementInput(const FVector2D& Axis, double ControlYaw)
+{
+	bHasMovementInput = !Axis.IsNearlyZero();
+	MovementInput = bHasMovementInput ? FVector2D(Axis.Y, Axis.X).GetRotated(ControlYaw) : FVector2D::ZeroVector;
+	if (bHasMovementInput && bIsSprinting)
+	{
+		MovementInput.Normalize();
+	}
+}
+
 void UCombatForgeCharacterState::UpdateAnimState(FCombatForgeCharacterAnimState& AnimState)
 {
 	AnimState.Velocity = Velocity;

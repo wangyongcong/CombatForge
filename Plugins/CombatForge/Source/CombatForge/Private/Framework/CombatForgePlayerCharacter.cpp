@@ -6,7 +6,7 @@
 #include "Framework/CombatForgeCharacterState.h"
 #include "Framework/CombatForgeTargetSensorComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "EnhancedInputComponent.h"
+#include "GameFramework/Controller.h"
 #include "Input/CombatForgeActionInput.h"
 #include "StateTree/CombatForgeCharacterStateTree.h"
 
@@ -45,45 +45,21 @@ void ACombatForgePlayerCharacter::PostInitializeComponents()
 	}
 }
 
+void ACombatForgePlayerCharacter::NotifyControllerChanged()
+{
+	if (CombatInput)
+	{
+		CombatInput->RemoveTickPrerequisiteActor(PreviousController);
+		CombatInput->AddTickPrerequisiteActor(GetController());
+	}
+	Super::NotifyControllerChanged();
+}
+
 void ACombatForgePlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
-	bStateTreeDrivesMovementInput = false;
-
 	const UCombatForgeActionInput* Input = Cast<UCombatForgeActionInput>(CombatInput);
-	UEnhancedInputComponent* Enhanced = Cast<UEnhancedInputComponent>(PlayerInputComponent);
-	if (!Input || !Enhanced)
-	{
-		return;
-	}
-
-	using namespace CombatForgeTags;
-	for (const FCombatForgeInputTagBinding& Binding : Input->InputDirectionBindings)
-	{
-		const bool bMove = Binding.EventTag == CombatForge_Event_Move;
-		if (!Binding.InputAction || (!bMove && Binding.EventTag != CombatForge_Event_Look))
-		{
-			continue;
-		}
-
-		bStateTreeDrivesMovementInput |= bMove;
-		const FGameplayTag StopTag = bMove ? CombatForge_Event_MoveStopped : CombatForge_Event_LookStopped;
-		Enhanced->BindAction(Binding.InputAction.Get(), ETriggerEvent::Triggered, this,
-			&ACombatForgePlayerCharacter::SendAxisEvent, Binding.EventTag);
-		Enhanced->BindAction(Binding.InputAction.Get(), ETriggerEvent::Completed, this,
-			&ACombatForgePlayerCharacter::SendAxisEvent, StopTag);
-		Enhanced->BindAction(Binding.InputAction.Get(), ETriggerEvent::Canceled, this,
-			&ACombatForgePlayerCharacter::SendAxisEvent, StopTag);
-	}
-}
-
-void ACombatForgePlayerCharacter::SendAxisEvent(const FInputActionValue& Value, FGameplayTag Tag)
-{
-	if (StateTree->IsRunning())
-	{
-		const FVector2D Axis = Value.Get<FVector2D>();
-		StateTree->SendStateTreeEvent(Tag, FConstStructView::Make(Axis));
-	}
+	bStateTreeDrivesMovementInput = Input && Input->HasMovementAxis();
 }
 
 UStateTreeComponent* ACombatForgePlayerCharacter::GetStateTreeComponent() const

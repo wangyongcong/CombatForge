@@ -8,17 +8,15 @@
 
 enum class EStateTreeRunStatus : uint8;
 
-/**
- * Ground movement task placeholder.
- * Uses shared CombatForge task common data and ticks every frame while active.
- */
+/** Apply camera-relative movement while the Move state is active. */
 USTRUCT(meta = (DisplayName = "Ground Move", Category = "CombatForge"))
 struct COMBATFORGE_API FCombatForgeTaskGroundMove : public FCombatForgeTaskBase
 {
 	GENERATED_BODY()
 
-	UPROPERTY(VisibleAnywhere, Category = "Task")
-	float SpeedScaled = 1;
+	/** Multiplier applied to movement input before Character Movement consumes it. */
+	UPROPERTY(EditAnywhere, Category = "Parameter", meta = (ClampMin = "0.0"))
+	float SpeedScaled = 1.0f;
 
 	FCombatForgeTaskGroundMove();
 

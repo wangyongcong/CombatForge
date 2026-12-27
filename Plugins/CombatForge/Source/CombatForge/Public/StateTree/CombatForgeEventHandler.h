@@ -40,38 +40,6 @@ struct COMBATFORGE_API FCombatForgeEventHandler
 	virtual bool OnProcessEvent(ACombatForgeCharacter* Character, const FStateTreeSharedEvent& Event) const;
 };
 
-USTRUCT(BlueprintType, meta = (DisplayName = "Event Look", Category = "CombatForge"))
-struct COMBATFORGE_API FCombatForgeLookEventHandler : public FCombatForgeEventHandler
-{
-	GENERATED_BODY()
-
-	virtual bool OnProcessEvent(ACombatForgeCharacter* Character, const FStateTreeSharedEvent& Event) const override;
-};
-
-USTRUCT(BlueprintType, meta = (DisplayName = "Event Look Stop", Category = "CombatForge"))
-struct COMBATFORGE_API FCombatForgeLookStopEventHandler : public FCombatForgeEventHandler
-{
-	GENERATED_BODY()
-
-	virtual bool OnProcessEvent(ACombatForgeCharacter* Character, const FStateTreeSharedEvent& Event) const override;
-};
-
-USTRUCT(BlueprintType, meta = (DisplayName = "Event Move", Category = "CombatForge"))
-struct COMBATFORGE_API FCombatForgeMoveEventHandler : public FCombatForgeEventHandler
-{
-	GENERATED_BODY()
-
-	virtual bool OnProcessEvent(ACombatForgeCharacter* Character, const FStateTreeSharedEvent& Event) const override;
-};
-
-USTRUCT(BlueprintType, meta = (DisplayName = "Event Move Stop", Category = "CombatForge"))
-struct COMBATFORGE_API FCombatForgeMoveStopEventHandler : public FCombatForgeEventHandler
-{
-	GENERATED_BODY()
-
-	virtual bool OnProcessEvent(ACombatForgeCharacter* Character, const FStateTreeSharedEvent& Event) const override;
-};
-
 USTRUCT(BlueprintType, meta = (DisplayName = "Event Ability", Category = "CombatForge"))
 struct COMBATFORGE_API FCombatForgeAbilityEventHandler : public FCombatForgeEventHandler
 {

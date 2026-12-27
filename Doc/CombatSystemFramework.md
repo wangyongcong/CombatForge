@@ -4,7 +4,7 @@ title: CombatForge Gameplay Framework
 domain: combat
 status: baseline
 owner: gameplay-engineering
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 summary: Ownership and runtime flow for the UE 5.9 port of Shawarma's reusable player and AI combat systems.
 ---
 
@@ -34,6 +34,14 @@ For example, a roll press emits `CombatForge.Event.Roll`. An eligible state can 
 
 Pending input and accepted combo input have distinct lifetimes. Shawarma's buffered handler accepts a tag during the input window and places it in the shared character's FIFO. During the transition window, Attack drains accepted tags until a mapped chain ability starts or the queue empties. An ability handler can also defer activation until Fall. Reworking these rules and retrying early commands are deferred until baseline verification.
 
+## Ground locomotion
+
+Use `/CombatForge/StateTree/ST_GroundLocomotion` as a starting tree on `ACombatForgePlayerCharacter` with a `UCombatForgeActionInput` component. Bind 2D actions in Input Direction Bindings using `CombatForge.Event.Move` and `CombatForge.Event.Look`. These tags select the sampled axes. Remove the old Move, Move Stop, Look and Look Stop handlers when migrating a tree. Discrete actions still use pending commands and events.
+
+Enhanced Input updates each axis on Triggered and clears it on Completed or Canceled. The input component publishes the current values to `CharacterState` before the tree ticks. Movement intent follows controller yaw even when the stick stays still. Sprint normalizes nonzero movement. Controller loss clears both axes. `bHasMovementInput` indicates intent even while movement is disallowed, and Character Movement supplies actual velocity.
+
+The Grounded parent runs Look. On entry the tree selects Move if `CharacterState.bHasMovementInput` is true and otherwise falls back to Idle. On Tick transitions check the same flag in both directions. Only Move runs Ground Move, which applies `AddMovementInput` with the authored input multiplier `SpeedScaled`. Returning to Grounded with a held direction requires no new press. When integrating into a larger tree, keep jump and combat transitions in the owning tree and allow only one active task to apply a given axis.
+
 ## AI flow
 
 For an enemy tree using tasks that require `UCombatForgeEnemyState`, configure that class as the schema's character state and use a pawn with the matching shared state. Evaluate Target updates tactical facts. The tree can approach, circle or retreat, then use Try Use Ability to evaluate a Chooser against those facts. An optional activation gate can delay commitment. GAS executes the selected ability and the tree responds to its events. The imported weighted selection still uses random draws, so deterministic replay of AI choices remains open.
@@ -41,7 +49,7 @@ For an enemy tree using tasks that require `UCombatForgeEnemyState`, configure t
 ## Tags and integration differences
 
 - Treat an input request or `CombatForge.Event.*` notification as a signal. Use `CombatForge.State.*` for active facts and windows. Keep ability, cooldown and effect tags distinct. The port retains counted character state tags alongside ASC tags.
-- Bind each movement or look axis once. `CombatForge.Input.Move` and `CombatForge.Input.Look` use direct action input. On the reusable player, `CombatForge.Event.Move` and `CombatForge.Event.Look` route 2D values and stop events through the tree. The Robot 3 sandbox retains its own tree and input consumption.
+- Bind each axis once. The Robot 3 sandbox retains its own tree and direct `CombatForge.Input.Move` and `CombatForge.Input.Look` bindings. Combining direct and sampled bindings for one action can apply it twice.
 - Hit, guard and guard break use the equipment owner's `EquippedWeapon` gameplay tag. Guard break selects the broken guard reaction through a Chooser. No Shawarma inventory or weapon montage base is required. Target tracing uses the controller viewpoint or the actor transform.
 - A custom movement component and a custom animation instance remain optional extensions. GAS tag consolidation, combo changes and AI hardening belong to the subsequent refactor.
 

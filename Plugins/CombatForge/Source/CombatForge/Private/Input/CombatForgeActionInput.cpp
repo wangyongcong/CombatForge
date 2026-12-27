@@ -3,6 +3,7 @@
 
 #include "Input/CombatForgeActionInput.h"
 #include "Framework/CombatForgeCharacter.h"
+#include "Framework/CombatForgeCharacterState.h"
 #include "EnhancedInputComponent.h"
 #include "InputAction.h"
 #include "Common/CombatForgeGameplayTags.h"
@@ -25,12 +26,28 @@ void UCombatForgeActionInput::BindEnhancedInput(UEnhancedInputComponent* Enhance
 		return;
 	}
 
+	MovementAxis.Reset();
+	LookAxis.Reset();
+
 	// Direction inputs
 	for (const FCombatForgeInputTagBinding& Binding : InputDirectionBindings)
 	{
 		if (Binding.InputAction != nullptr && Binding.EventTag.IsValid())
 		{
-			if (Binding.EventTag == CombatForgeTags::CombatForge_Input_Move)
+			const bool bMove = Binding.EventTag == CombatForgeTags::CombatForge_Event_Move;
+			if (bMove || Binding.EventTag == CombatForgeTags::CombatForge_Event_Look)
+			{
+				if (!ensureMsgf(Cast<ACombatForgeCharacter>(GetOwner()), TEXT("StateTree axes require a CombatForge character.")))
+				{
+					continue;
+				}
+				(bMove ? MovementAxis : LookAxis) = FVector2D::ZeroVector;
+				for (ETriggerEvent Trigger : { ETriggerEvent::Triggered, ETriggerEvent::Completed, ETriggerEvent::Canceled })
+				{
+					EnhancedInputComponent->BindAction(Binding.InputAction.Get(), Trigger, this, &UCombatForgeActionInput::HandleAxis, bMove);
+				}
+			}
+			else if (Binding.EventTag == CombatForgeTags::CombatForge_Input_Move)
 			{
 				EnhancedInputComponent->BindAction(Binding.InputAction, ETriggerEvent::Triggered, this, &UCombatForgeActionInput::HandleInputMove);
 			}
@@ -140,6 +157,42 @@ bool UCombatForgeActionInput::IsStartedTagActiveOrRecentlyReleased(FGameplayTag 
 bool UCombatForgeActionInput::TriggerInputAction(const UInputAction* InputAction)
 {
 	return EmitBoundInputEvent(InputAction, ETriggerEvent::None);
+}
+
+void UCombatForgeActionInput::HandleAxis(const FInputActionInstance& Action, bool bMove)
+{
+	(bMove ? MovementAxis : LookAxis) = Action.GetTriggerEvent() == ETriggerEvent::Triggered
+		? Action.GetValue().Get<FVector2D>() : FVector2D::ZeroVector;
+}
+
+void UCombatForgeActionInput::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	if (!MovementAxis && !LookAxis)
+	{
+		return;
+	}
+
+	UCombatForgeCharacterState* State = OwnerCharacter->GetSharedCharacterState();
+	const AController* Controller = OwnerCharacter->GetController();
+	if (MovementAxis)
+	{
+		if (!Controller)
+		{
+			MovementAxis = FVector2D::ZeroVector;
+		}
+		State->UpdateMovementInput(MovementAxis.GetValue(), Controller ? Controller->GetControlRotation().Yaw : 0.0);
+	}
+	if (LookAxis)
+	{
+		if (!Controller)
+		{
+			LookAxis = FVector2D::ZeroVector;
+		}
+		State->LookInput = LookAxis.GetValue();
+		State->bHasLookInput = !State->LookInput.IsNearlyZero();
+	}
 }
 
 void UCombatForgeActionInput::HandleInputMove(const FInputActionValue& Value)
