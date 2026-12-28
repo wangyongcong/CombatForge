@@ -199,6 +199,7 @@ private:
 	UFUNCTION()
 	void HandleSpawnedActorDestroyed(AActor* DestroyedActor);
 
+	void SpawnBatch(int32 Count);
 	void ScheduleNextSpawn();
 	void CleanupSpawnedActors();
 	bool CanSpawnMore() const;
@@ -212,8 +213,6 @@ private:
 	bool bSpawnerActive = false;
 };
 
-DECLARE_DELEGATE_TwoParams(FCombatForgeSpawnerGroupActorSpawnedSignature, AActor*, int32);
-
 /**
  * Runs an owner's spawner templates. Each Start runs a fresh copy of every template, so the templates are never
  * modified and copies from earlier starts keep running alongside, each with its own timing and caps.
@@ -223,24 +222,14 @@ struct COMBATFORGE_API FCombatForgeSpawnerGroup
 {
 	GENERATED_BODY()
 
-	/** Called for every actor a running copy spawns, with its index among everything spawned since the last ResetSpawnIndex. */
-	FCombatForgeSpawnerGroupActorSpawnedSignature OnActorSpawned;
-
 	/** Copies every template into Outer and starts the copy. */
 	void Start(const TArray<TObjectPtr<UCombatForgeSpawner>>& Templates, UObject* Outer, AActor* InOwnerActor,
-		APawn* InInstigatorPawn);
+		APawn* InInstigatorPawn, const FCombatForgeSpawnerActorSpawnedSignature::FDelegate& OnActorSpawned);
 
-	/** Stops and releases every running copy. Spawned actors are left alone and the spawn index keeps counting. */
+	/** Stops and releases every running copy. Spawned actors are left alone. */
 	void Stop(bool bWasCancelled);
 
-	/** Restarts the spawn index at 0. */
-	void ResetSpawnIndex();
-
 private:
-	void HandleActorSpawned(AActor* SpawnedActor);
-
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UCombatForgeSpawner>> ActiveSpawners;
-
-	int32 SpawnCount = 0;
 };

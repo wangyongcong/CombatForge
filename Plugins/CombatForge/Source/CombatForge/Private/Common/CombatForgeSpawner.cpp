@@ -24,6 +24,10 @@ UWorld* UCombatForgeSpawner::GetWorld() const
 
 void UCombatForgeSpawner::StartSpawner(AActor* InOwnerActor, APawn* InInstigatorPawn)
 {
+	if (!OwnerActor.IsExplicitlyNull())
+	{
+		OnStopSpawner(true);
+	}
 	OwnerActor = InOwnerActor;
 	InstigatorPawn = InInstigatorPawn;
 	OnStartSpawner();
@@ -31,10 +35,10 @@ void UCombatForgeSpawner::StartSpawner(AActor* InOwnerActor, APawn* InInstigator
 
 void UCombatForgeSpawner::StopSpawner(bool bWasCancelled)
 {
+	OnActorSpawned.Clear();
 	OnStopSpawner(bWasCancelled);
 	OwnerActor = nullptr;
 	InstigatorPawn = nullptr;
-	OnActorSpawned.Clear();
 }
 
 void UCombatForgeSpawner::OnStartSpawner_Implementation()
@@ -196,18 +200,7 @@ void UCombatForgeTimedSpawner::OnStartSpawner_Implementation()
 {
 	bSpawnerActive = true;
 	TotalSpawnedCount = 0;
-	SpawnedActors.Reset();
-
-	for (int32 Index = 0; Index < InitialSpawnCount && CanSpawnMore(); ++Index)
-	{
-		if (AActor* SpawnedActor = SpawnOne())
-		{
-			SpawnedActors.Add(SpawnedActor);
-			SpawnedActor->OnDestroyed.AddDynamic(this, &ThisClass::HandleSpawnedActorDestroyed);
-			++TotalSpawnedCount;
-		}
-	}
-
+	SpawnBatch(InitialSpawnCount);
 	ScheduleNextSpawn();
 }
 
@@ -218,6 +211,13 @@ void UCombatForgeTimedSpawner::OnStopSpawner_Implementation(bool bWasCancelled)
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(SpawnTimerHandle);
+	}
+	for (const TWeakObjectPtr<AActor>& SpawnedActor : SpawnedActors)
+	{
+		if (AActor* Actor = SpawnedActor.Get())
+		{
+			Actor->OnDestroyed.RemoveDynamic(this, &ThisClass::HandleSpawnedActorDestroyed);
+		}
 	}
 	SpawnedActors.Reset();
 }
@@ -230,17 +230,32 @@ void UCombatForgeTimedSpawner::HandleSpawnTimer()
 	}
 
 	CleanupSpawnedActors();
-	for (int32 Index = 0; Index < SpawnBatchSize && CanSpawnMore(); ++Index)
+	SpawnBatch(SpawnBatchSize);
+	ScheduleNextSpawn();
+}
+
+void UCombatForgeTimedSpawner::SpawnBatch(int32 Count)
+{
+	for (int32 Index = 0; Index < Count && CanSpawnMore(); ++Index)
 	{
-		if (AActor* SpawnedActor = SpawnOne())
+		AActor* SpawnedActor = SpawnOne();
+		// Spawn callbacks can cancel the ability before SpawnOne returns.
+		if (!bSpawnerActive)
+		{
+			return;
+		}
+		if (SpawnedActor == nullptr)
+		{
+			continue;
+		}
+
+		++TotalSpawnedCount;
+		if (IsValid(SpawnedActor))
 		{
 			SpawnedActors.Add(SpawnedActor);
 			SpawnedActor->OnDestroyed.AddDynamic(this, &ThisClass::HandleSpawnedActorDestroyed);
-			++TotalSpawnedCount;
 		}
 	}
-
-	ScheduleNextSpawn();
 }
 
 void UCombatForgeTimedSpawner::HandleSpawnedActorDestroyed(AActor* DestroyedActor)
@@ -315,7 +330,7 @@ int32 UCombatForgeTimedSpawner::GetAliveSpawnCount() const
 }
 
 void FCombatForgeSpawnerGroup::Start(const TArray<TObjectPtr<UCombatForgeSpawner>>& Templates, UObject* Outer,
-	AActor* InOwnerActor, APawn* InInstigatorPawn)
+	AActor* InOwnerActor, APawn* InInstigatorPawn, const FCombatForgeSpawnerActorSpawnedSignature::FDelegate& OnActorSpawned)
 {
 	for (UCombatForgeSpawner* Template : Templates)
 	{
@@ -330,31 +345,24 @@ void FCombatForgeSpawnerGroup::Start(const TArray<TObjectPtr<UCombatForgeSpawner
 			continue;
 		}
 
-		ActiveSpawners.Add(RuntimeSpawner);
-		RuntimeSpawner->OnActorSpawned.AddRaw(this, &FCombatForgeSpawnerGroup::HandleActorSpawned);
+		const int32 RuntimeIndex = ActiveSpawners.Add(RuntimeSpawner);
+		RuntimeSpawner->OnActorSpawned.Add(OnActorSpawned);
 		RuntimeSpawner->StartSpawner(InOwnerActor, InInstigatorPawn);
+		if (!ActiveSpawners.IsValidIndex(RuntimeIndex) || ActiveSpawners[RuntimeIndex] != RuntimeSpawner)
+		{
+			break;
+		}
 	}
 }
 
 void FCombatForgeSpawnerGroup::Stop(bool bWasCancelled)
 {
-	for (UCombatForgeSpawner* ActiveSpawner : ActiveSpawners)
+	auto StoppingSpawners = MoveTemp(ActiveSpawners);
+	for (UCombatForgeSpawner* ActiveSpawner : StoppingSpawners)
 	{
 		if (ActiveSpawner != nullptr)
 		{
 			ActiveSpawner->StopSpawner(bWasCancelled);
 		}
 	}
-	ActiveSpawners.Reset();
-}
-
-void FCombatForgeSpawnerGroup::ResetSpawnIndex()
-{
-	SpawnCount = 0;
-}
-
-void FCombatForgeSpawnerGroup::HandleActorSpawned(AActor* SpawnedActor)
-{
-	const int32 SpawnIndex = SpawnCount++;
-	OnActorSpawned.ExecuteIfBound(SpawnedActor, SpawnIndex);
 }

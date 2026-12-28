@@ -92,6 +92,9 @@ protected:
 	/** Called immediately before the ability ends. Character is guaranteed to be valid. */
 	virtual void OnAbilityEnding(ACombatForgeCharacter* Character, bool bWasCancelled);
 
+	// GAS may clear or replace the avatar before the activation is cleaned up.
+	TWeakObjectPtr<ACombatForgeCharacter> ActivationCharacter;
+
 private:
 	FGameplayTag GetResolvedCooldownTag() const;
 	FGameplayTag GetResolvedGlobalCooldownTag() const;

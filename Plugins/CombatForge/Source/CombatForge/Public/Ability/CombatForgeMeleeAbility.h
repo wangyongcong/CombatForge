@@ -2,10 +2,9 @@
 
 #pragma once
 
-#include "Ability/CombatForgeGameplayAbility.h"
+#include "Ability/CombatForgeSpawnerAbility.h"
 #include "Ability/CombatForgeWarpTarget.h"
 #include "ActiveMeleeTraceInfo.h"
-#include "Common/CombatForgeSpawner.h"
 #include "Framework/CombatForgeCharacterState.h"
 #include "Framework/CombatForgeHitReactionTypes.h"
 #include "GameplayEffectTypes.h"
@@ -15,7 +14,6 @@
 
 class ACombatForgeCharacter;
 class UAbilitySystemComponent;
-class UAbilityTask_WaitGameplayEvent;
 class UGameplayEffect;
 class UMeleeTraceComponent;
 class UMotionWarpingComponent;
@@ -25,7 +23,7 @@ struct FCombatForgeHitSpec;
 UE_DECLARE_GAMEPLAY_TAG_EXTERN(CombatForge_Source_MeleeAbility);
 
 UCLASS(Abstract)
-class COMBATFORGE_API UCombatForgeMeleeAbility : public UCombatForgeGameplayAbility
+class COMBATFORGE_API UCombatForgeMeleeAbility : public UCombatForgeSpawnerAbility
 {
 	GENERATED_BODY()
 
@@ -112,14 +110,6 @@ protected:
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Spawn")
 	FGameplayTag SpawnGameplayEventTag;
-
-	/**
-	 * Spawners started on each Spawn Gameplay Event, such as a projectile thrown at a set frame of the attack. Spawned
-	 * actors receive OnSummoned with their index in this activation and outlive the ability; running spawners stop
-	 * when the ability ends.
-	 */
-	UPROPERTY(EditDefaultsOnly, Instanced, BlueprintReadOnly, Category = "Spawn")
-	TArray<TObjectPtr<UCombatForgeSpawner>> Spawners;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hit Reaction")
 	uint8 bUseImpactTimeDilation : 1 = false;
@@ -213,17 +203,6 @@ private:
 		const AActor& Target) const;
 
 	const FCombatForgeWarpTargetDef* FindWarpTargetDef(FName WarpTargetName) const;
-
-	UFUNCTION()
-	void HandleSpawnGameplayEvent(FGameplayEventData Payload);
-
-	void HandleSpawnedActor(AActor* SpawnedActor, int32 SpawnIndex);
-
-	UPROPERTY(Transient)
-	TObjectPtr<UAbilityTask_WaitGameplayEvent> SpawnEventTask;
-
-	UPROPERTY(Transient)
-	FCombatForgeSpawnerGroup SpawnerGroup;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACombatForgeCharacter> BoundCharacter;

@@ -4,7 +4,6 @@
 
 #include "Ability/CombatForgeAttributeSet.h"
 #include "Ability/CombatForgeLibrary.h"
-#include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "CombatForge.h"
@@ -12,7 +11,6 @@
 #include "Components/CapsuleComponent.h"
 #include "Framework/CombatForgeCharacter.h"
 #include "Framework/CombatForgeCharacterState.h"
-#include "Framework/CombatForgeSummonedEntityInterface.h"
 #include "MeleeTraceComponent.h"
 #include "DrawDebugHelpers.h"
 #include "MotionWarpingComponent.h"
@@ -195,15 +193,7 @@ void UCombatForgeMeleeAbility::OnAbilityStarted(ACombatForgeCharacter* Character
 	BindMeleeTrace(Character);
 	BindMotionWarping(Character);
 
-	SpawnerGroup.ResetSpawnIndex();
-	if (SpawnGameplayEventTag.IsValid() && !Spawners.IsEmpty())
-	{
-		SpawnerGroup.OnActorSpawned.BindUObject(this, &ThisClass::HandleSpawnedActor);
-		SpawnEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
-			this, SpawnGameplayEventTag, nullptr, false, true);
-		SpawnEventTask->EventReceived.AddDynamic(this, &ThisClass::HandleSpawnGameplayEvent);
-		SpawnEventTask->ReadyForActivation();
-	}
+	WaitForSpawnEvent(SpawnGameplayEventTag);
 }
 
 void UCombatForgeMeleeAbility::OnAbilityEnding(ACombatForgeCharacter* Character, bool bWasCancelled)
@@ -216,32 +206,7 @@ void UCombatForgeMeleeAbility::OnAbilityEnding(ACombatForgeCharacter* Character,
 	VisualShakeTargetsByTrace.Reset();
 	HitTargetsThisActivation.Reset();
 
-	if (SpawnEventTask != nullptr)
-	{
-		SpawnEventTask->EndTask();
-		SpawnEventTask = nullptr;
-	}
-	SpawnerGroup.Stop(bWasCancelled);
-
 	Super::OnAbilityEnding(Character, bWasCancelled);
-}
-
-void UCombatForgeMeleeAbility::HandleSpawnGameplayEvent(FGameplayEventData Payload)
-{
-	(void)Payload;
-
-	if (ACombatForgeCharacter* Character = GetCharacter())
-	{
-		SpawnerGroup.Start(Spawners, this, Character, Character);
-	}
-}
-
-void UCombatForgeMeleeAbility::HandleSpawnedActor(AActor* SpawnedActor, int32 SpawnIndex)
-{
-	if (SpawnedActor->GetClass()->ImplementsInterface(UCombatForgeSummonedEntityInterface::StaticClass()))
-	{
-		ICombatForgeSummonedEntityInterface::Execute_OnSummoned(SpawnedActor, GetCharacter(), nullptr, SpawnIndex);
-	}
 }
 
 void UCombatForgeMeleeAbility::OnMeleeHitTarget(AActor* HitActor, const FCombatForgeHitEventPayload& HitPayload)

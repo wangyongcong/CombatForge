@@ -2,17 +2,14 @@
 
 #pragma once
 
-#include "Ability/CombatForgeGameplayAbility.h"
-#include "Common/CombatForgeSpawner.h"
+#include "Ability/CombatForgeSpawnerAbility.h"
 #include "GameplayTagContainer.h"
 #include "CombatForgeSummonAbility.generated.h"
 
 class AActor;
 class ACombatForgeCharacter;
-class UAbilityTask_WaitGameplayEvent;
 class UAnimInstance;
 class UAnimMontage;
-class UCombatForgeSpawner;
 
 UENUM(BlueprintType)
 enum class ECombatForgeSummonEndAction : uint8
@@ -24,7 +21,7 @@ enum class ECombatForgeSummonEndAction : uint8
 
 /** Plays a summon montage and owns the lifetime of actors spawned at the summon point. */
 UCLASS(Abstract)
-class COMBATFORGE_API UCombatForgeSummonAbility : public UCombatForgeGameplayAbility
+class COMBATFORGE_API UCombatForgeSummonAbility : public UCombatForgeSpawnerAbility
 {
 	GENERATED_BODY()
 
@@ -36,7 +33,7 @@ public:
 protected:
 	virtual void OnAbilityStarted(ACombatForgeCharacter* Character,
 		const FGameplayEventData* TriggerEventData) override;
-	virtual void OnAbilityEnding(ACombatForgeCharacter* Character, bool bWasCancelled) override;
+	virtual void OnSpawningEnded() override;
 
 	/** Optional montage played before summoning. Add a Gameplay Event notify with SummonGameplayEventTag to summon mid-montage. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Summon Animation")
@@ -71,10 +68,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Summon", meta = (EditCondition = "EndAction == ECombatForgeSummonEndAction::SendStateTreeEvent", EditConditionHides))
 	FGameplayTag EndStateTreeEventTag;
 
-	/** Runtime spawners started at the summon point. Use these for timed, capped, weighted, or area-based spawning. */
-	UPROPERTY(EditDefaultsOnly, Instanced, BlueprintReadOnly, Category = "Summon")
-	TArray<TObjectPtr<UCombatForgeSpawner>> Spawners;
-
 	UFUNCTION(BlueprintNativeEvent, Category = "CombatForge|Summon")
 	void OnSummonActor(AActor* SummonedActor);
 	virtual void OnSummonActor_Implementation(AActor* SummonedActor);
@@ -88,10 +81,8 @@ protected:
 	void EndSummonAbility(bool bWasCancelled);
 
 private:
-	void RegisterSpawnedSummon(AActor* SummonedActor, int32 SummonIndex);
-
-	UFUNCTION()
-	void HandleSummonGameplayEvent(FGameplayEventData Payload);
+	virtual void HandleSpawnedActor(AActor* SpawnedActor) override;
+	virtual void HandleSpawnGameplayEvent(FGameplayEventData Payload) override;
 
 	void HandleSummonMontageEnded(UAnimMontage* Montage, bool bInterrupted);
 	void HandleHoldTimeElapsed();
@@ -99,12 +90,8 @@ private:
 	void BeginSummonHold();
 	void CompleteSummonHold();
 	void FinishSummonMontage();
-	void CleanupSummon(ACombatForgeCharacter* Character, bool bWasCancelled);
 	void ApplySummonEndAction();
 	void ClearSummonMontageDelegate();
-
-	UPROPERTY(Transient)
-	TObjectPtr<UAbilityTask_WaitGameplayEvent> SummonEventTask;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimInstance> SummonAnimInstance;
@@ -114,9 +101,6 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AActor>> SpawnedSummons;
-
-	UPROPERTY(Transient)
-	FCombatForgeSpawnerGroup SpawnerGroup;
 
 	FTimerHandle HoldTimerHandle;
 	bool bSummonPointReached = false;

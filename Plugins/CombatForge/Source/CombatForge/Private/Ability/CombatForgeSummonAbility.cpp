@@ -2,7 +2,6 @@
 
 #include "Ability/CombatForgeSummonAbility.h"
 
-#include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Components/StateTreeComponent.h"
@@ -40,8 +39,6 @@ void UCombatForgeSummonAbility::OnAbilityStarted(ACombatForgeCharacter* Characte
 	bEndActionApplied = false;
 	bEndingMontageAfterHold = false;
 	SpawnedSummons.Reset();
-	SpawnerGroup.ResetSpawnIndex();
-	SpawnerGroup.OnActorSpawned.BindUObject(this, &ThisClass::RegisterSpawnedSummon);
 
 	if (SummonMontage == nullptr)
 	{
@@ -64,13 +61,7 @@ void UCombatForgeSummonAbility::OnAbilityStarted(ACombatForgeCharacter* Characte
 		return;
 	}
 
-	if (SummonGameplayEventTag.IsValid())
-	{
-		SummonEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
-			this, SummonGameplayEventTag, nullptr, false, true);
-		SummonEventTask->EventReceived.AddDynamic(this, &ThisClass::HandleSummonGameplayEvent);
-		SummonEventTask->ReadyForActivation();
-	}
+	WaitForSpawnEvent(SummonGameplayEventTag);
 
 	if (SummonAnimInstance->Montage_Play(SummonMontage) <= 0.0f)
 	{
@@ -88,12 +79,6 @@ void UCombatForgeSummonAbility::OnAbilityStarted(ACombatForgeCharacter* Characte
 		SummonActors();
 		BeginSummonHold();
 	}
-}
-
-void UCombatForgeSummonAbility::OnAbilityEnding(ACombatForgeCharacter* Character, bool bWasCancelled)
-{
-	CleanupSummon(Character, bWasCancelled);
-	Super::OnAbilityEnding(Character, bWasCancelled);
 }
 
 void UCombatForgeSummonAbility::OnSummonActor_Implementation(AActor* SummonedActor)
@@ -114,7 +99,7 @@ void UCombatForgeSummonAbility::EndSummonAbility(bool bWasCancelled)
 	}
 }
 
-void UCombatForgeSummonAbility::HandleSummonGameplayEvent(FGameplayEventData Payload)
+void UCombatForgeSummonAbility::HandleSpawnGameplayEvent(FGameplayEventData Payload)
 {
 	(void)Payload;
 
@@ -185,28 +170,22 @@ void UCombatForgeSummonAbility::SummonActors()
 	}
 
 	bSummonPointReached = true;
-	SpawnerGroup.Start(Spawners, this, Character, Character);
+	StartSpawners();
 }
 
-void UCombatForgeSummonAbility::RegisterSpawnedSummon(AActor* SummonedActor, int32 SummonIndex)
+void UCombatForgeSummonAbility::HandleSpawnedActor(AActor* SpawnedActor)
 {
-	if (SummonedActor == nullptr)
+	SpawnedSummons.Add(SpawnedActor);
+	Super::HandleSpawnedActor(SpawnedActor);
+	if (IsActive() && IsValid(SpawnedActor))
 	{
-		return;
+		OnSummonActor(SpawnedActor);
 	}
-
-	SpawnedSummons.Add(SummonedActor);
-	if (SummonedActor->GetClass()->ImplementsInterface(UCombatForgeSummonedEntityInterface::StaticClass()))
-	{
-		ICombatForgeSummonedEntityInterface::Execute_OnSummoned(
-			SummonedActor, GetCharacter(), nullptr, SummonIndex);
-	}
-	OnSummonActor(SummonedActor);
 }
 
 void UCombatForgeSummonAbility::BeginSummonHold()
 {
-	if (bHoldActive || bHoldCompleted)
+	if (!IsActive() || bHoldActive || bHoldCompleted)
 	{
 		return;
 	}
@@ -241,7 +220,7 @@ void UCombatForgeSummonAbility::CompleteSummonHold()
 
 	bHoldActive = false;
 	bHoldCompleted = true;
-	SpawnerGroup.Stop(false);
+	StopSpawners(false);
 	ApplySummonEndAction();
 	OnSummonFinished();
 
@@ -264,6 +243,11 @@ void UCombatForgeSummonAbility::CompleteSummonHold()
 
 void UCombatForgeSummonAbility::FinishSummonMontage()
 {
+	if (!IsActive())
+	{
+		return;
+	}
+
 	OnSummonFinished();
 	if (bEndAbilityAfterSummonMontage)
 	{
@@ -271,19 +255,12 @@ void UCombatForgeSummonAbility::FinishSummonMontage()
 	}
 }
 
-void UCombatForgeSummonAbility::CleanupSummon(ACombatForgeCharacter* Character, bool bWasCancelled)
+void UCombatForgeSummonAbility::OnSpawningEnded()
 {
-	(void)Character;
-
+	bFinishingSummon = true;
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(HoldTimerHandle);
-	}
-
-	if (SummonEventTask != nullptr)
-	{
-		SummonEventTask->EndTask();
-		SummonEventTask = nullptr;
 	}
 
 	ClearSummonMontageDelegate();
@@ -297,10 +274,8 @@ void UCombatForgeSummonAbility::CleanupSummon(ACombatForgeCharacter* Character, 
 		}
 	}
 
-	SpawnerGroup.Stop(bWasCancelled);
 	ApplySummonEndAction();
 	SpawnedSummons.Reset();
-	SpawnerGroup.ResetSpawnIndex();
 	SummonAnimInstance = nullptr;
 	ActiveSummonMontage = nullptr;
 	bSummonPointReached = false;

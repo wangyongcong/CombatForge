@@ -126,6 +126,7 @@ void UCombatForgeGameplayAbility::ActivateAbility(const FGameplayAbilitySpecHand
                                                   const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo,
                                                   const FGameplayEventData* TriggerEventData)
 {
+	ActivationCharacter = GetCharacter();
 	if (TriggerEventData && bHasBlueprintActivateFromEvent)
 	{
 		// A Blueprinted ActivateAbility function must call CommitAbility somewhere in its execution chain.
@@ -152,12 +153,13 @@ void UCombatForgeGameplayAbility::EndAbility(const FGameplayAbilitySpecHandle Ha
 	const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo,
 	bool bReplicateEndAbility, bool bWasCancelled)
 {
-	if (ACombatForgeCharacter* Character = GetCharacter())
+	if (ACombatForgeCharacter* Character = ActivationCharacter.Get())
 	{
 		OnAbilityEnding(Character, bWasCancelled);
 		CleanupAbilityState(Character, bWasCancelled);
 	}
 
+	ActivationCharacter.Reset();
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
 
@@ -169,7 +171,7 @@ ACombatForgeCharacter* UCombatForgeGameplayAbility::GetCharacter() const
 void UCombatForgeGameplayAbility::TryBeginAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
-	ACombatForgeCharacter* Character = GetCharacter();
+	ACombatForgeCharacter* Character = ActivationCharacter.Get();
 	if (!Character || !CommitAbility(Handle, ActorInfo, ActivationInfo))
 	{
 		constexpr bool bReplicateEndAbility = true;

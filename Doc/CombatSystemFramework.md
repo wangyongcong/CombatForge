@@ -36,6 +36,14 @@ For example, a roll press emits `CombatForge.Event.Roll`. An eligible state can 
 
 Pending input and accepted combo input have distinct lifetimes. Shawarma's buffered handler accepts a tag during the input window and places it in the shared character's FIFO. During the transition window, Attack drains accepted tags until a mapped chain ability starts or the queue empties. An ability handler can also defer activation until Fall. Reworking these rules and retrying early commands are deferred until baseline verification.
 
+## Ability spawning
+
+`UCombatForgeMeleeAbility` and `UCombatForgeSummonAbility` inherit `UCombatForgeSpawnerAbility`. A montage gameplay event matching `SpawnGameplayEventTag` starts a fresh copy of each Melee spawner. Summon listens for `SummonGameplayEventTag` and accepts only the first event unless `bSummonOnEveryEvent` is enabled. Without a montage, Summon starts immediately.
+
+Copies have independent timers and caps. Actors implementing `ICombatForgeSummonedEntityInterface` receive `OnSummoned` with a zero-based index shared across all copies in the activation. Ending the ability, losing its avatar or ending play on its character stops the listener and runtime copies. Timed spawners release their timers and actor destruction callbacks. Melee leaves its projectiles alive. Summon applies its configured end action once, either at hold completion or during cleanup.
+
+`UCombatForgeGameplayAbility` keeps a weak reference to the character that started each activation so cleanup removes state tags from that character even if GAS has cleared or replaced its avatar.
+
 ## Ground locomotion
 
 Use `/CombatForge/StateTree/ST_GroundLocomotion` as a starting tree on `ACombatForgePlayerCharacter` with a `UCombatForgeActionInput` component. Bind 2D actions in Input Direction Bindings using `CombatForge.Event.Move` and `CombatForge.Event.Look`. These tags select the sampled axes. Remove the old Move, Move Stop, Look and Look Stop handlers when migrating a tree. Discrete actions still use pending commands and events.
