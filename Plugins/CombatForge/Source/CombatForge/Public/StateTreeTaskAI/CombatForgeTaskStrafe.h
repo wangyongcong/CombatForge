@@ -8,7 +8,7 @@
 #include "StateTreeTask/CombatForgeTaskCommon.h"
 #include "CombatForgeTaskStrafe.generated.h"
 
-UE_DECLARE_GAMEPLAY_TAG_EXTERN(CombatForge_Source_TaskStrafe);
+COMBATFORGE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(CombatForge_Source_TaskStrafe);
 
 USTRUCT()
 struct FCombatForgeTaskStrafeInstanceData : public FCombatForgeTaskDataAI

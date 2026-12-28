@@ -9,18 +9,9 @@
 
 bool FCombatForgeHysteresisFloatRange::TestCondition(FStateTreeExecutionContext& Context) const
 {
-	FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
-
-	const float EnterMin = InstanceData.EnterMin;
-	const float EnterMax = InstanceData.EnterMax;
-	const float HysteresisWidth = FMath::Max(0.0f, InstanceData.HysteresisWidth);
-	const float ExitMin = EnterMin - HysteresisWidth;
-	const float ExitMax = EnterMax + HysteresisWidth;
-
-	if (InstanceData.bNotInRange)
-	{
-		return InstanceData.Value < ExitMin || InstanceData.Value > ExitMax;
-	}
-
-	return InstanceData.Value >= ExitMin && InstanceData.Value <= ExitMax;
+	const FInstanceDataType& Data = Context.GetInstanceData(*this);
+	FExecutionRuntimeDataType& Runtime = Context.GetExecutionRuntimeData(*this);
+	const float Margin = Runtime.bWasInRange ? FMath::Max(0.0f, Data.HysteresisWidth) : 0.0f;
+	Runtime.bWasInRange = Data.Value >= Data.EnterMin - Margin && Data.Value <= Data.EnterMax + Margin;
+	return Runtime.bWasInRange != Data.bNotInRange;
 }

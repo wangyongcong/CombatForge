@@ -85,6 +85,27 @@ void FCombatForgeTaskMaintainTargetRange::ExitState(
 	FCombatForgeTaskStrafe::ExitState(Context, Transition);
 }
 
+float FCombatForgeTaskMaintainTargetRangeInstanceData::CalculateMoveInputScale(float Distance, float& OutGoalDistance) const
+{
+	OutGoalDistance = FMath::Clamp(Distance, FMath::Min(MinDistance, MaxDistance), FMath::Max(MinDistance, MaxDistance));
+	if (Distance == OutGoalDistance)
+	{
+		return 0.0f;
+	}
+
+	const bool bApproach = Distance > OutGoalDistance;
+	float Scale = bApproach ? ForwardInputSpeed : BackwardInputSpeed;
+	if (bApproach ? bScaleForwardSpeedByDistance : bScaleBackwardSpeedByDistance)
+	{
+		const float RampDistance = OutGoalDistance * (bApproach ? ForwardAcceleration : BackwardAcceleration);
+		if (RampDistance > UE_KINDA_SMALL_NUMBER)
+		{
+			Scale *= FMath::Min(FMath::Abs(Distance - OutGoalDistance) / RampDistance, 1.0f);
+		}
+	}
+	return FMath::Clamp(Scale, 0.0f, FMath::Max(MaxInputSpeed, 0.0f));
+}
+
 EStateTreeRunStatus FCombatForgeTaskMaintainTargetRange::UpdateMove(
 	FStateTreeExecutionContext& Context,
 	ACombatForgeCharacter& Character,
@@ -109,10 +130,16 @@ EStateTreeRunStatus FCombatForgeTaskMaintainTargetRange::UpdateMove(
 		return EStateTreeRunStatus::Failed;
 	}
 
-	const float MinDistance = FMath::Min(InstanceData.MinDistance, InstanceData.MaxDistance);
-	const float MaxDistance = FMath::Max(InstanceData.MinDistance, InstanceData.MaxDistance);
-	const FVector ToTarget = Target.GetActorLocation() - Character.GetActorLocation();
+	const FVector CharacterLocation = Character.GetActorLocation();
+	const FVector ToTarget = Target.GetActorLocation() - CharacterLocation;
 	const float Distance = ToTarget.Size2D();
+	float GoalDistance;
+	InstanceData.EnemyState->MoveInputScale = InstanceData.CalculateMoveInputScale(Distance, GoalDistance);
+	if (Distance == GoalDistance)
+	{
+		InstanceData.AIController->StopMovement();
+		return InstanceData.bKeepRunning ? EStateTreeRunStatus::Running : EStateTreeRunStatus::Succeeded;
+	}
 
 	FVector DirectionToTarget = ToTarget.GetSafeNormal2D();
 	if (DirectionToTarget.IsNearlyZero())
@@ -120,130 +147,44 @@ EStateTreeRunStatus FCombatForgeTaskMaintainTargetRange::UpdateMove(
 		DirectionToTarget = Character.GetActorForwardVector().GetSafeNormal2D();
 	}
 
-	if (Distance < MinDistance)
-	{
-		float MoveInputScale = FMath::Max(InstanceData.BackwardInputSpeed, 0.0f);
-		if (InstanceData.bScaleBackwardSpeedByDistance)
-		{
-			float DistanceScale = MinDistance > UE_KINDA_SMALL_NUMBER
-				? (MinDistance - Distance) / (MinDistance * InstanceData.BackwardAcceleration)
-				: 0.0f;
-			MoveInputScale *= FMath::Clamp(DistanceScale, 0.0f, 1.0f);
-		}
-		SetMoveInputScale(Context, MoveInputScale);
-		if (!UpdateRangeGoal(Context, *MovementGoalActor, Target, DirectionToTarget, DeltaTime))
-		{
-			SetMoveInputScale(Context, 0.0f);
-			InstanceData.AIController->StopMovement();
-			return EStateTreeRunStatus::Running;
-		}
-
-		if (PathFollowingComponent->GetStatus() == EPathFollowingStatus::Idle
-			|| PathFollowingComponent->GetMoveGoal() != MovementGoalActor)
-		{
-			return StartRetreat(Context, *MovementGoalActor) ? EStateTreeRunStatus::Running : EStateTreeRunStatus::Failed;
-		}
-
-		return EStateTreeRunStatus::Running;
-	}
-
-	if (Distance > MaxDistance)
-	{
-		float MoveInputScale = FMath::Max(InstanceData.ForwardInputSpeed, 0.0f);
-		if (InstanceData.bScaleBackwardSpeedByDistance)
-		{
-			float DistanceScale = MaxDistance > UE_KINDA_SMALL_NUMBER
-				? (Distance - MaxDistance) / (MaxDistance * InstanceData.BackwardAcceleration)
-				: 1.0f;
-			MoveInputScale *= FMath::Clamp(DistanceScale, 0.0f, 1.0f);
-		}
-		SetMoveInputScale(Context, MoveInputScale);
-		if (!UpdateRangeGoal(Context, *MovementGoalActor, Target, DirectionToTarget, DeltaTime))
-		{
-			SetMoveInputScale(Context, 0.0f);
-			InstanceData.AIController->StopMovement();
-			return EStateTreeRunStatus::Running;
-		}
-
-		if (PathFollowingComponent->GetStatus() == EPathFollowingStatus::Idle
-			|| PathFollowingComponent->GetMoveGoal() != MovementGoalActor)
-		{
-			return StartApproach(Context, *MovementGoalActor) ? EStateTreeRunStatus::Running : EStateTreeRunStatus::Failed;
-		}
-
-		return EStateTreeRunStatus::Running;
-	}
-
-	SetMoveInputScale(Context, 0.0f);
-	InstanceData.AIController->StopMovement();
-	return InstanceData.bKeepRunning ? EStateTreeRunStatus::Running : EStateTreeRunStatus::Succeeded;
-}
-
-bool FCombatForgeTaskMaintainTargetRange::StartApproach(
-	FStateTreeExecutionContext& Context,
-	AActor& MovementGoalActor) const
-{
-	FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
-	InstanceData.AIController->StopActiveMover(false);
-
-	const EPathFollowingRequestResult::Type Result = InstanceData.AIController->MoveToActor(
-		&MovementGoalActor,
-		InstanceData.AcceptanceRadius,
-		true,
-		true,
-		true,
-		nullptr,
-		true);
-
-	return Result == EPathFollowingRequestResult::AlreadyAtGoal
-		|| Result == EPathFollowingRequestResult::RequestSuccessful;
-}
-
-bool FCombatForgeTaskMaintainTargetRange::StartRetreat(
-	FStateTreeExecutionContext& Context,
-	AActor& MovementGoalActor) const
-{
-	FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
-	InstanceData.AIController->StopActiveMover(false);
-
-	const EPathFollowingRequestResult::Type Result = InstanceData.AIController->MoveToActor(
-		&MovementGoalActor,
-		InstanceData.AcceptanceRadius,
-		true,
-		true,
-		true,
-		nullptr,
-		true);
-
-	return Result == EPathFollowingRequestResult::AlreadyAtGoal
-		|| Result == EPathFollowingRequestResult::RequestSuccessful;
-}
-
-bool FCombatForgeTaskMaintainTargetRange::UpdateRangeGoal(
-	FStateTreeExecutionContext& Context,
-	AActor& MovementGoalActor,
-	AActor& Target,
-	const FVector& DirectionToTarget,
-	float DeltaTime) const
-{
-	FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
-	const float GoalDistance = FMath::Max(InstanceData.MinDistance, InstanceData.MaxDistance);
-	const FVector CharacterLocation = InstanceData.Character->GetActorLocation();
-	const float Distance = FVector::Dist2D(CharacterLocation, Target.GetActorLocation());
 	const FVector DesiredGoalLocation = CharacterLocation + DirectionToTarget * (Distance - GoalDistance);
-
 	FNavLocation ProjectedGoalLocation;
 	if (!InstanceData.NavigationSystem->ProjectPointToNavigation(
-		DesiredGoalLocation,
-		ProjectedGoalLocation,
-		InstanceData.NavProjectionExtent,
-		nullptr,
-		nullptr))
+			DesiredGoalLocation, ProjectedGoalLocation, InstanceData.NavProjectionExtent, nullptr, nullptr)
+		|| !SetMovementGoalLocation(Context, *MovementGoalActor, ProjectedGoalLocation.Location, DeltaTime))
 	{
-		return false;
+		InstanceData.EnemyState->MoveInputScale = 0.0f;
+		InstanceData.AIController->StopMovement();
+		return EStateTreeRunStatus::Running;
 	}
 
-	return SetMovementGoalLocation(Context, MovementGoalActor, ProjectedGoalLocation.Location, DeltaTime);
+	if (PathFollowingComponent->GetStatus() == EPathFollowingStatus::Idle
+		|| PathFollowingComponent->GetMoveGoal() != MovementGoalActor)
+	{
+		return StartRangeMove(Context, *MovementGoalActor) ? EStateTreeRunStatus::Running : EStateTreeRunStatus::Failed;
+	}
+
+	return EStateTreeRunStatus::Running;
+}
+
+bool FCombatForgeTaskMaintainTargetRange::StartRangeMove(
+	FStateTreeExecutionContext& Context,
+	AActor& MovementGoalActor) const
+{
+	FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
+	InstanceData.AIController->StopActiveMover(false);
+
+	const EPathFollowingRequestResult::Type Result = InstanceData.AIController->MoveToActor(
+		&MovementGoalActor,
+		InstanceData.AcceptanceRadius,
+		true,
+		true,
+		true,
+		nullptr,
+		true);
+
+	return Result == EPathFollowingRequestResult::AlreadyAtGoal
+		|| Result == EPathFollowingRequestResult::RequestSuccessful;
 }
 
 bool FCombatForgeTaskMaintainTargetRange::SetMovementGoalLocation(
@@ -265,15 +206,4 @@ bool FCombatForgeTaskMaintainTargetRange::SetMovementGoalLocation(
 
 	InstanceData.bHasMovementGoalLocation = true;
 	return MovementGoalActor.SetActorLocation(NewLocation);
-}
-
-void FCombatForgeTaskMaintainTargetRange::SetMoveInputScale(
-	FStateTreeExecutionContext& Context,
-	const float MoveInputScale) const
-{
-	FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
-	InstanceData.EnemyState->MoveInputScale = FMath::Clamp(
-		MoveInputScale,
-		0.0f,
-		FMath::Max(InstanceData.MaxInputSpeed, 0.0f));
 }

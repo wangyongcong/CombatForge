@@ -54,6 +54,12 @@ If the character is still Flying on exit, Jump restores the saved mode and custo
 
 For an enemy tree using tasks that require `UCombatForgeEnemyState`, configure that class as the schema's character state and use a pawn with the matching shared state. Evaluate Target updates tactical facts. The tree can approach, circle or retreat, then use Try Use Ability to evaluate a Chooser against those facts. An optional activation gate can delay commitment. GAS executes the selected ability and the tree responds to its events. The imported weighted selection still uses random draws, so deterministic replay of AI choices remains open.
 
+Maintain Target Range uses the horizontal distance to the locked target. It retreats toward the near edge using the backward settings, approaches the far edge using the forward settings and stops inside the band, including both edges. Zero acceleration applies the configured input scale immediately, subject to the speed cap. Navigation projection and path acceptance still affect the final position.
+
+Hysteresis Float Range enters at `[EnterMin, EnterMax]`. Once inside, it stays inside until the value goes beyond either bound by more than `HysteresisWidth`. Each condition remembers its own last result for the current tree execution. Inversion applies only to the returned result. Separate conditions on different transitions have independent histories.
+
+AI Patrol starts the controller's spline mover on entry. The controller ticks the mover. Patrol releases it on exit if the controller is still valid.
+
 ## Tags and integration differences
 
 - Treat an input request or `CombatForge.Event.*` notification as a signal. Use `CombatForge.State.*` for active facts and windows. Keep ability, cooldown and effect tags distinct. The port retains counted character state tags alongside ASC tags.

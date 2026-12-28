@@ -9,6 +9,12 @@
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(CombatForgeTaskPatrol)
 
+FCombatForgeTaskPatrol::FCombatForgeTaskPatrol()
+{
+	bShouldCallTick = false;
+	bShouldCopyBoundPropertiesOnExitState = false;
+}
+
 EStateTreeRunStatus FCombatForgeTaskPatrol::EnterState(FStateTreeExecutionContext& Context,
 	const FStateTreeTransitionResult& Transition) const
 {
@@ -16,16 +22,14 @@ EStateTreeRunStatus FCombatForgeTaskPatrol::EnterState(FStateTreeExecutionContex
 	return StartPatrol(Context);
 }
 
-EStateTreeRunStatus FCombatForgeTaskPatrol::Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const
-{
-	return EStateTreeRunStatus::Running;
-}
-
 void FCombatForgeTaskPatrol::ExitState(FStateTreeExecutionContext& Context,
 	const FStateTreeTransitionResult& Transition) const
 {
 	FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
-	InstanceData.AIController->StopActiveMover(InstanceData.bStopOnExit);
+	if (IsValid(InstanceData.AIController))
+	{
+		InstanceData.AIController->StopActiveMover(InstanceData.bStopOnExit);
+	}
 
 	FCombatForgeTaskBase::ExitState(Context, Transition);
 }

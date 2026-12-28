@@ -77,6 +77,8 @@ struct FCombatForgeTaskMaintainTargetRangeInstanceData : public FCombatForgeTask
 
 	UPROPERTY(Transient)
 	bool bHasMovementGoalLocation = false;
+
+	COMBATFORGE_API float CalculateMoveInputScale(float Distance, float& OutGoalDistance) const;
 };
 
 USTRUCT(meta = (DisplayName = "Maintain Target Range", Category = "CombatForge|AI"))
@@ -95,9 +97,6 @@ struct COMBATFORGE_API FCombatForgeTaskMaintainTargetRange : public FCombatForge
 
 private:
 	EStateTreeRunStatus UpdateMove(FStateTreeExecutionContext& Context, ACombatForgeCharacter& Character, AActor& Target, float DeltaTime) const;
-	bool StartApproach(FStateTreeExecutionContext& Context, AActor& MovementGoalActor) const;
-	bool StartRetreat(FStateTreeExecutionContext& Context, AActor& MovementGoalActor) const;
-	bool UpdateRangeGoal(FStateTreeExecutionContext& Context, AActor& MovementGoalActor, AActor& Target, const FVector& DirectionToTarget, float DeltaTime) const;
+	bool StartRangeMove(FStateTreeExecutionContext& Context, AActor& MovementGoalActor) const;
 	bool SetMovementGoalLocation(FStateTreeExecutionContext& Context, AActor& MovementGoalActor, const FVector& DesiredLocation, float DeltaTime) const;
-	void SetMoveInputScale(FStateTreeExecutionContext& Context, float MoveInputScale) const;
 };
