@@ -165,6 +165,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CombatForge|Movement")
 	void SetStrafeMovementMode(bool bStrafeEnabled);
 
+	/** Classifies a relative movement angle in degrees into eight sectors, positive to the right. */
+	static EStrafeDirectionType ClassifyStrafeDirection(float AngleDegrees);
+
 	UFUNCTION(BlueprintCallable, Category = "CombatForge|Movement")
 	void SetLockOnMovementMode(bool bLockOnEnabled, AActor* Target = nullptr);
 
@@ -209,8 +212,6 @@ protected:
 	static FVector2D CalculateSquareStrafe(float ForwardDot, float RightDot);
 	/** X = horizontal speed normalized by MaxAnimStrafeSpeed (0..1), Y = movement angle relative to facing in degrees. */
 	FVector2D CalculateAngleStrafe(float AngleDegrees, float HorizontalSpeed, float NormalizedSpeed) const;
-	/** Classifies a movement angle relative to facing (degrees, positive = right) into eight sectors. */
-	static EStrafeDirectionType ClassifyStrafeDirection(float AngleDegrees);
 	//EStrafeState CalculateStrafeState(const FVector2D& InStrafe);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)

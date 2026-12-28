@@ -75,7 +75,9 @@ AI Patrol starts the controller's spline mover on entry. The controller ticks th
 
 ## Robot 3 controls
 
-`IMC_RobotPlayer` uses run as the default gait. Hold sprint while moving forward. Dodge and roll respond to separate presses.
+`IMC_RobotPlayer` uses run as the default gait. Hold sprint while moving forward.
+
+Press evade without movement to backflip away from the character's facing. Hold back to backflip toward the camera. All other directions, including diagonals, roll along the movement input. Robot 3's StateTree uses the camera-relative movement sample when it accepts the press. The rear sector extends 22.5 degrees to either side of straight back. The selected animation supplies the displacement.
 
 | Action | Keyboard and mouse | Xbox | PlayStation |
 | --- | --- | --- | --- |
@@ -85,8 +87,7 @@ AI Patrol starts the controller's spline mover on entry. The controller ticks th
 | Sprint (hold) | Left Shift | RB | R1 |
 | Crouch (hold) | C | Left stick click | L3 |
 | Jump | Space | A | Cross |
-| Dodge | Left Ctrl | B | Circle |
-| Roll | Q | RT | R2 |
+| Evade | Left Ctrl | B | Circle |
 | Light attack | Left mouse | X | Square |
 | Heavy attack | R | Y | Triangle |
 | Guard (hold) | Right mouse | LB | L1 |

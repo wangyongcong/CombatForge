@@ -43,6 +43,24 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeMovementSectorTest,
+	"CombatForge.StateTree.MovementSector",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeMovementSectorTest::RunTest(const FString& Parameters)
+{
+	using EDirection = EStrafeDirectionType;
+	const auto Sector = ACombatForgeCharacter::ClassifyStrafeDirection;
+	TestEqual(TEXT("Back starts at the right boundary"), Sector(157.5f), EDirection::BACK);
+	TestEqual(TEXT("Back starts at the left boundary"), Sector(-157.5f), EDirection::BACK);
+	TestEqual(TEXT("Just outside back on the right"), Sector(157.49f), EDirection::BACK_RIGHT);
+	TestEqual(TEXT("Just outside back on the left"), Sector(-157.49f), EDirection::BACK_LEFT);
+	TestEqual(TEXT("Wrapped rear angle"), Sector(-180.f), EDirection::BACK);
+	TestEqual(TEXT("Forward"), Sector(0.f), EDirection::FORWARD);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FCombatForgeStateTreeInputTest,
 	"CombatForge.StateTree.BufferedInput",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

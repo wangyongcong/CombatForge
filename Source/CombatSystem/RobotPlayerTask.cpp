@@ -10,6 +10,36 @@
 
 UE_DEFINE_GAMEPLAY_TAG_STATIC(RobotDodge, "CombatSystem.Event.Dodge");
 
+static void StartRobotAction(ARobotPlayerCharacter& Player, FGameplayTag Action)
+{
+	const UCombatForgeCharacterState& State = Player.GetCharacterState();
+	const bool bDirectedEvade = Action == RobotDodge && State.bHasMovementInput;
+	FRotator Facing = Player.GetActorRotation();
+	if (bDirectedEvade)
+	{
+		Facing = FVector(State.MovementInput, 0.0).ToOrientationRotator();
+		const double Angle = FRotator::NormalizeAxis(Facing.Yaw - Player.GetControlRotation().Yaw);
+		if (Player.ClassifyStrafeDirection(Angle) == EStrafeDirectionType::BACK)
+		{
+			// The backflip travels opposite the character's facing.
+			Facing.Yaw = FRotator::NormalizeAxis(Facing.Yaw + 180.0);
+		}
+		else
+		{
+			Action = CombatForgeTags::CombatForge_Event_Roll;
+		}
+	}
+
+	if (Player.Actions.Contains(Action))
+	{
+		Player.SetCurrentStateTag(Action);
+		if (Player.GetAbilitySystemComponent()->TryActivateAbility(Player.ActionHandle) && bDirectedEvade)
+		{
+			Player.SetActorRotation(Facing);
+		}
+	}
+}
+
 static void ProcessRobotActions(ARobotPlayerCharacter& Player, FRobotPlayerTaskInstanceData& Data, bool bGrounded)
 {
 	using namespace CombatForgeTags;
@@ -39,10 +69,9 @@ static void ProcessRobotActions(ARobotPlayerCharacter& Player, FRobotPlayerTaskI
 				Data.bGuardHeld = true;
 				Player.SetCurrentStateTag(CombatForge_State_Guard);
 			}
-			else if (Player.Actions.Contains(Event))
+			else
 			{
-				Player.SetCurrentStateTag(Event);
-				Player.GetAbilitySystemComponent()->TryActivateAbility(Player.ActionHandle);
+				StartRobotAction(Player, Event);
 			}
 		}
 	}
