@@ -6,6 +6,8 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Common/CombatForgeGameplayTags.h"
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/StateTreeAIComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "EnhancedInputComponent.h"
@@ -13,6 +15,7 @@
 #include "Framework/CombatForgeAIController.h"
 #include "Framework/CombatForgePlayerCharacter.h"
 #include "Framework/CombatForgeTargetSensorComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Input/CombatForgeActionInput.h"
 #include "InputAction.h"
 #include "Misc/AutomationTest.h"
@@ -27,6 +30,7 @@
 #include "StateTreeTask/CombatForgeTaskConfigureState.h"
 #include "StateTreeTask/CombatForgeTaskCrouch.h"
 #include "StateTreeTask/CombatForgeTaskFaceTarget.h"
+#include "StateTreeTask/CombatForgeTaskJump.h"
 #include "StateTreeTask/CombatForgeTaskLook.h"
 #include "StateTreeTask/CombatForgeTaskPlayMontage.h"
 #include "StateTreeTask/CombatForgeTaskTraceTarget.h"
@@ -441,6 +445,109 @@ bool FCombatForgeGroundMovementTest::RunTest(const FString& Parameters)
 	Tick();
 	TestTrue(TEXT("Controller loss clears held axes"), !State.bHasMovementInput && !State.bHasLookInput && !State.bIsMoving);
 	TestTrue(TEXT("Axes never become pending commands"), Input->GetPendingEvents().IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeJumpTest,
+	"CombatForge.StateTree.Jump",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeJumpTest::RunTest(const FString& Parameters)
+{
+	FPlayerTreeFixture Fixture;
+	if (!Fixture.Initialize())
+	{
+		return false;
+	}
+	ACombatForgePlayerCharacter* Player = Fixture.Player;
+	UCombatForgeCharacterState* State = Player->GetSharedCharacterState();
+	UCharacterMovementComponent* Movement = Player->GetCharacterMovement();
+	UStateTreeComponent* Tree = Fixture.Component;
+	UBoxComponent* Floor = NewObject<UBoxComponent>(Fixture.World.GetTestWorld()->SpawnActor<AActor>());
+	Floor->SetBoxExtent(FVector(200, 200, 10));
+	Floor->SetWorldLocation(FVector(0, 0, -Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 12));
+	Floor->SetCollisionProfileName(TEXT("BlockAll"));
+	Floor->RegisterComponent();
+	Movement->SetMovementMode(MOVE_Walking);
+	if (!TestTrue(TEXT("Root motion jump starts"), Fixture.Start([](UStateTreeState& Root)
+	{
+		UStateTreeState& Jump = Root.AddChildState(TEXT("Jump"));
+		UStateTreeState& Done = Root.AddChildState(TEXT("Done"));
+		Jump.AddTask<FCombatForgeTaskJump>().GetNode().bIsRootMotion = true;
+		Jump.AddTransition(EStateTreeTransitionTrigger::OnEvent, CombatForgeTags::CombatForge_Event_MontageEnded,
+			EStateTreeTransitionType::GotoState, &Done);
+		Done.AddTask<FCombatForgeTaskProcessEvent>();
+	})))
+	{
+		return false;
+	}
+	TestTrue(TEXT("Jump enables vertical root motion"), State->bIsJumping && Movement->IsFlying());
+	Tree->SendStateTreeEvent(CombatForgeTags::CombatForge_Event_MontageEnded);
+	Fixture.World.TickTestWorld(1.0f / 60.0f);
+	TestFalse(TEXT("Transition clears Jump"), State->bIsJumping);
+	TestTrue(TEXT("Grounded exit restores walking"), Movement->IsWalking());
+	Tree->StopLogic(TEXT("Reset"));
+
+	Movement->SetMovementMode(MOVE_Walking);
+	Tree->StartLogic();
+	Player->SetActorLocation(FVector(0, 0, 300));
+	Movement->Velocity.Z = -120;
+	Tree->StopLogic(TEXT("Interrupted in air"));
+	TestTrue(TEXT("Airborne interruption falls without losing vertical speed"), Movement->IsFalling() && Movement->Velocity.Z == -120);
+
+	Movement->SetMovementMode(MOVE_Custom, 7);
+	Tree->StartLogic();
+	Tree->StopLogic(TEXT("Restore custom mode"));
+	TestTrue(TEXT("Custom mode survives Jump"), Movement->MovementMode == MOVE_Custom && Movement->CustomMovementMode == 7);
+	Tree->StartLogic();
+	Movement->SetMovementMode(MOVE_Falling);
+	Tree->StopLogic(TEXT("Another system took over"));
+	TestTrue(TEXT("Jump leaves a newer mode intact"), Movement->IsFalling() && !State->bIsJumping);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeAirSteeringTest,
+	"CombatForge.StateTree.AirSteering",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeAirSteeringTest::RunTest(const FString& Parameters)
+{
+	FPlayerTreeFixture Fixture;
+	if (!Fixture.Initialize())
+	{
+		return false;
+	}
+	ACombatForgePlayerCharacter* Player = Fixture.Player;
+	AAIController* Controller = Fixture.World.GetTestWorld()->SpawnActor<AAIController>();
+	Controller->Possess(Player);
+	UCharacterMovementComponent* Movement = Player->GetCharacterMovement();
+	Movement->SetMovementMode(MOVE_Walking);
+	if (!TestTrue(TEXT("Regular jump starts"), Fixture.Start([](UStateTreeState& Root)
+	{
+		Root.AddTask<FCombatForgeTaskJump>();
+	})))
+	{
+		return false;
+	}
+	UCombatForgeCharacterState* State = Player->GetSharedCharacterState();
+	auto TickJump = [&Fixture, Player]()
+	{
+		Fixture.World.TickTestWorld(1.0f / 60.0f);
+		return Player->GetLastMovementInputVector();
+	};
+	State->UpdateMovementInput(FVector2D(0, 0.5), 0);
+	TestTrue(TEXT("Analog steering"), TickJump().Equals(FVector(0.5, 0, 0)));
+	TestTrue(TEXT("Jump launches and steers forward"), Movement->IsFalling() && Movement->Velocity.Z > 0 && Movement->Velocity.X > 0);
+	TestTrue(TEXT("Held direction needs no event"), TickJump().Equals(FVector(0.5, 0, 0)));
+	State->UpdateMovementInput(FVector2D(-1, 0), 0);
+	TestTrue(TEXT("Jump follows changes of direction"), TickJump().Equals(FVector(0, -1, 0)));
+	TestTrue(TEXT("Air control turns velocity"), Movement->Velocity.Y < 0);
+	State->UpdateMovementInput(FVector2D::ZeroVector, 0);
+	TestTrue(TEXT("Release stops steering"), TickJump().IsNearlyZero() && Movement->GetCurrentAcceleration().IsNearlyZero());
+	Fixture.Component->StopLogic(TEXT("Leave regular jump"));
+	TestTrue(TEXT("Regular jump leaves physics in control"), Movement->IsFalling());
 	return true;
 }
 

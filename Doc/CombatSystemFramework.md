@@ -4,7 +4,7 @@ title: CombatForge Gameplay Framework
 domain: combat
 status: baseline
 owner: gameplay-engineering
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 summary: Ownership and runtime flow for the UE 5.9 port of Shawarma's reusable player and AI combat systems.
 ---
 
@@ -41,6 +41,14 @@ Use `/CombatForge/StateTree/ST_GroundLocomotion` as a starting tree on `ACombatF
 Enhanced Input updates each axis on Triggered and clears it on Completed or Canceled. The input component publishes the current values to `CharacterState` before the tree ticks. Movement intent follows controller yaw even when the stick stays still. Sprint normalizes nonzero movement. Controller loss clears both axes. `bHasMovementInput` indicates intent even while movement is disallowed, and Character Movement supplies actual velocity.
 
 The Grounded parent runs Look. On entry the tree selects Move if `CharacterState.bHasMovementInput` is true and otherwise falls back to Idle. On Tick transitions check the same flag in both directions. Only Move runs Ground Move, which applies `AddMovementInput` with the authored input multiplier `SpeedScaled`. Returning to Grounded with a held direction requires no new press. When integrating into a larger tree, keep jump and combat transitions in the owning tree and allow only one active task to apply a given axis.
+
+## Jump and air steering
+
+The owning StateTree selects Jump, Fall and landing transitions. Jump and Fall each read the current movement intent on every active tick. Run only one steering task at a time. A regular Jump calls `ACharacter::Jump()` and leaves movement mode changes to Character Movement.
+
+For a root-motion jump, Jump saves the current movement mode and switches to Flying so the animation can move vertically. Give the tree an exit such as `CombatForge.Event.MontageEnded`. Flying counts as airborne, so waiting only for Landed can leave Jump active indefinitely.
+
+If the character is still Flying on exit, Jump restores the saved mode and custom submode. For a jump from standard walking, Character Movement checks for ground and falls with the current vertical speed if there is no floor. If a notify or another system has already changed the mode, Jump leaves that mode intact.
 
 ## AI flow
 

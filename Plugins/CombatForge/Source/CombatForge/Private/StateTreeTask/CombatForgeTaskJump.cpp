@@ -11,7 +11,7 @@
 
 FCombatForgeTaskJump::FCombatForgeTaskJump()
 {
-	bShouldCallTickOnlyOnEvents = true;
+	bShouldCallTick = true;
 	bShouldCopyBoundPropertiesOnTick = false;
 	bShouldCopyBoundPropertiesOnExitState = false;
 }
@@ -33,7 +33,10 @@ EStateTreeRunStatus FCombatForgeTaskJump::EnterState(FStateTreeExecutionContext&
 
 	if (bIsRootMotion)
 	{
-		Character->GetCharacterMovement()->SetMovementMode(EMovementMode::MOVE_Flying);
+		UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
+		InstanceData.PreviousMode = Movement->MovementMode;
+		InstanceData.PreviousCustomMode = Movement->CustomMovementMode;
+		Movement->SetMovementMode(MOVE_Flying);
 	}
 	else
 	{
@@ -71,6 +74,20 @@ void FCombatForgeTaskJump::ExitState(FStateTreeExecutionContext& Context,
 	{
 		UCombatForgeCharacterState* CharacterState = Character->GetSharedCharacterState();
 		CharacterState->bIsJumping = false;
+
+		UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
+		if (bIsRootMotion && Movement->MovementMode == MOVE_Flying)
+		{
+			if (InstanceData.PreviousMode == MOVE_Walking && Movement->DefaultLandMovementMode == MOVE_Walking)
+			{
+				// Let Character Movement fall without losing vertical speed if the jump ended above ground.
+				Movement->SetDefaultMovementMode();
+			}
+			else
+			{
+				Movement->SetMovementMode(InstanceData.PreviousMode, InstanceData.PreviousCustomMode);
+			}
+		}
 	}
 
 	FCombatForgeTaskBase::ExitState(Context, Transition);

@@ -3,11 +3,21 @@
 #pragma once
 
 #include "CombatForgeTaskBase.h"
+#include "Engine/EngineTypes.h"
 #include "StateTreeTaskBase.h"
 #include "CombatForgeTaskJump.generated.h"
 
 struct FStateTreeTransitionResult;
 enum class EStateTreeRunStatus : uint8;
+
+USTRUCT()
+struct FCombatForgeTaskJumpInstanceData : public FCombatForgeTaskDataCommon
+{
+	GENERATED_BODY()
+
+	EMovementMode PreviousMode = MOVE_None;
+	uint8 PreviousCustomMode = 0;
+};
 
 /**
  * Handles common jump start and ascent-time in-air steering.
@@ -20,6 +30,10 @@ struct COMBATFORGE_API FCombatForgeTaskJump : public FCombatForgeTaskBase
 
 	FCombatForgeTaskJump();
 
+	using FInstanceDataType = FCombatForgeTaskJumpInstanceData;
+	virtual const UStruct* GetInstanceDataType() const override { return FInstanceDataType::StaticStruct(); }
+
+	/** Temporarily use Flying so root motion can drive vertical displacement. */
 	UPROPERTY(EditAnywhere, Category = "Parameter")
 	uint8 bIsRootMotion : 1 = false;
 
