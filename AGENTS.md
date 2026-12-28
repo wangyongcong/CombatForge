@@ -90,6 +90,7 @@ Reasons and examples live in `.agents/knowledge/project-rules.md` (change both t
 - Data-driven behavior: author commands, abilities, reactions, windows, priorities, and consume rules in data assets/GAS/StateTree rather than hardcoded per-move or per-enemy branches.
 - C++ core, thin Blueprint wrappers: implement combat logic and state transitions in C++; keep Blueprints as thin configuration/asset-wiring wrappers with none or minimal graph logic so both humans and LLM agents can read, diff, and verify behavior in source.
 - After editing Blueprint nodes, including Animation Blueprint nodes, always format each affected graph and visually verify that nodes do not overlap and wires are easy to follow.
+- Save temporary generated art and review media in the Git-ignored `Art/<Feature>/` folder at the project root. Group related outputs by purpose, such as `Art/KatanaSprint/Pose/` and `Art/KatanaSprint/Video/`.
 - Strict subsystem ownership: input emits deterministic tokens/intents only; StateTree owns high-level state transitions, legality, and AI flow; GAS owns abilities, attributes, costs, cooldowns, and effects; ABP observes gameplay-approved state and never owns authoritative combat decisions.
 - Strict plugin boundary: never put game-specific types, assets, tags, or one-off boss mechanics in `Plugins/CombatForge`. If another single-player action game cannot reuse it unchanged, it does not belong in the plugin.
 - Debuggability is mandatory: keep input timeline visibility, candidate rejection reasons, and state/combat diagnostics available in dev builds.
