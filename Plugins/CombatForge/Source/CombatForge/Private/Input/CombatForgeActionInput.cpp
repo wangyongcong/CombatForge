@@ -8,6 +8,12 @@
 #include "InputAction.h"
 #include "Common/CombatForgeGameplayTags.h"
 
+static bool IsLocomotionButton(FGameplayTag Tag)
+{
+	using namespace CombatForgeTags;
+	return Tag == CombatForge_Input_Walk || Tag == CombatForge_Input_Sprint || Tag == CombatForge_Input_Crouch;
+}
+
 UCombatForgeActionInput::UCombatForgeActionInput()
 {
 	PrimaryComponentTick.bCanEverTick = true;
@@ -122,6 +128,10 @@ bool UCombatForgeActionInput::EmitBoundInputEvent(const UInputAction* InputActio
 			EventTag = TriggerEvent == ETriggerEvent::Completed ? Binding.CompletedTag : Binding.CanceledTag;
 		}
 
+		if (IsLocomotionButton(Binding.EventTag))
+		{
+			return true;
+		}
 		if (!EventTag.IsValid())
 		{
 			return false;
@@ -181,7 +191,18 @@ void UCombatForgeActionInput::TickComponent(float DeltaTime, ELevelTick TickType
 		if (!Controller)
 		{
 			MovementAxis = FVector2D::ZeroVector;
+			for (FCombatForgeInputTagBinding& Binding : InputActionBindings)
+			{
+				if (IsLocomotionButton(Binding.EventTag))
+				{
+					Binding.bHeld = false;
+				}
+			}
 		}
+		using namespace CombatForgeTags;
+		State->RequestedGait = IsStartedTagActive(CombatForge_Input_Walk) ? ECombatForgeGait::Walk
+			: IsStartedTagActive(CombatForge_Input_Sprint) ? ECombatForgeGait::Sprint : ECombatForgeGait::Run;
+		State->bWantsCrouch = IsStartedTagActive(CombatForge_Input_Crouch);
 		State->UpdateMovementInput(MovementAxis.GetValue(), Controller ? Controller->GetControlRotation().Yaw : 0.0);
 	}
 	if (LookAxis)

@@ -3,7 +3,6 @@
 #include "StateTreeTask/CombatForgeTaskCrouch.h"
 
 #include "Framework/CombatForgeCharacter.h"
-#include "Framework/CombatForgeCharacterState.h"
 #include "StateTreeExecutionContext.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(CombatForgeTaskCrouch)
@@ -27,9 +26,7 @@ EStateTreeRunStatus FCombatForgeTaskCrouch::EnterState(FStateTreeExecutionContex
 		return EStateTreeRunStatus::Failed;
 	}
 
-	Character->Crouch();
-	UCombatForgeCharacterState* CharacterState = Character->GetSharedCharacterState();
-	CharacterState->bIsCrouching = true;
+	Character->SetCharacterStateCrouching(true);
 
 	return EStateTreeRunStatus::Running;
 }
@@ -46,7 +43,5 @@ void FCombatForgeTaskCrouch::ExitState(FStateTreeExecutionContext& Context,
 		return;
 	}
 
-	Character->UnCrouch();
-	UCombatForgeCharacterState* CharacterState = Character->GetSharedCharacterState();
-	CharacterState->bIsCrouching = false;
+	Character->SetCharacterStateCrouching(false);
 }

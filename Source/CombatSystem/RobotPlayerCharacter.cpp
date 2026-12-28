@@ -13,6 +13,8 @@ ARobotPlayerCharacter::ARobotPlayerCharacter()
 {
 	bUseControllerRotationYaw = false;
 	GetCharacterMovement()->MaxWalkSpeed = 360.f;
+	GetCharacterMovement()->GetNavAgentPropertiesRef().bCanCrouch = true;
+	GetCharacterMovement()->SetCrouchedHalfHeight(50.0f);
 	GetCharacterMovement()->JumpZVelocity = 600.f;
 	GetMesh()->SetRelativeLocationAndRotation(FVector(0, 0, -88), FRotator(0, -90, 0));
 
@@ -32,17 +34,27 @@ ARobotPlayerCharacter::ARobotPlayerCharacter()
 	Decisions->SetStartLogicAutomatically(false);
 }
 
+void ARobotPlayerCharacter::NotifyControllerChanged()
+{
+	ActionsInput->RemoveTickPrerequisiteActor(PreviousController);
+	ActionsInput->AddTickPrerequisiteActor(GetController());
+	Super::NotifyControllerChanged();
+}
+
 void ARobotPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	ActionsInput->InputDirectionBindings = Axes;
 	ActionsInput->InputActionBindings = Buttons;
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
+	bStateTreeDrivesMovementInput = ActionsInput->HasMovementAxis();
 }
 
 void ARobotPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	ActionHandle = GetAbilitySystemComponent()->GiveAbility(FGameplayAbilitySpec(URobotActionAbility::StaticClass()));
+	Decisions->AddTickPrerequisiteComponent(ActionsInput);
+	GetCharacterMovement()->AddTickPrerequisiteComponent(Decisions);
 	Decisions->SetStateTree(PlayerTree);
 	Decisions->StartLogic();
 }

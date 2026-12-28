@@ -1,5 +1,8 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
+#include "Ability/CombatForgeAttributeSet.h"
+#include "AbilitySystemComponent.h"
+#include "GameplayEffect.h"
 #include "AIController.h"
 #include "Animation/AnimData/IAnimationDataController.h"
 #include "Animation/AnimInstance.h"
@@ -132,6 +135,22 @@ bool FCombatForgeAIStateTreeTest::RunTest(const FString& Parameters)
 	}
 
 	ACombatForgeAICharacter* Pawn = World.GetTestWorld()->SpawnActor<ACombatForgeAICharacter>();
+	UCharacterMovementComponent* Movement = Pawn->GetCharacterMovement();
+	Movement->GetNavAgentPropertiesRef().bCanCrouch = true;
+	Movement->SetCrouchedHalfHeight(50.0f);
+	Pawn->GaitSettings.bEnabled = true;
+	Pawn->ResolveMaxWalkSpeed();
+	const float StandingHeight = Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	auto AddBox = [&World](float Z)
+	{
+		UBoxComponent* Box = NewObject<UBoxComponent>(World.GetTestWorld()->SpawnActor<AActor>());
+		Box->SetBoxExtent(FVector(200, 200, 10));
+		Box->SetWorldLocation(FVector(0, 0, Z));
+		Box->SetCollisionProfileName(TEXT("BlockAll"));
+		Box->RegisterComponent();
+		return Box;
+	};
+	AddBox(-StandingHeight - 12);
 	ACombatForgeAIController* Controller = World.GetTestWorld()->SpawnActorDeferred<ACombatForgeAIController>(
 		ACombatForgeAIController::StaticClass(), FTransform::Identity);
 	UStateTreeAIComponent* Component = Controller->GetStateTreeComponent();
@@ -142,9 +161,24 @@ bool FCombatForgeAIStateTreeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Pawn sees its controller's tree"), Pawn->GetStateTreeComponent() == Component);
 	Component->StartLogic();
 	TestTrue(TEXT("AI StateTree starts"), Component->IsRunning());
-	TestTrue(TEXT("Enter updates the possessed pawn"), Pawn->GetCharacterState().bIsCrouching);
-	Component->StopLogic(TEXT("Test finished"));
-	TestFalse(TEXT("Exit clears the state"), Pawn->GetCharacterState().bIsCrouching);
+	TestTrue(TEXT("Enter requests crouch without predicting stance"), Movement->bWantsToCrouch && !Pawn->GetCharacterState().bIsCrouching);
+	auto Tick = [&World]() { World.TickTestWorld(1.0f / 60.0f); };
+	Tick();
+	TestTrue(TEXT("Crouch follows the capsule"), Pawn->bIsCrouched && Pawn->GetCharacterState().bIsCrouching);
+	UBoxComponent* Beam = AddBox(140 - StandingHeight);
+	Component->StopLogic(TEXT("Stand under beam"));
+	Tick();
+	Pawn->GetSharedCharacterState()->UpdateMovementInput(FVector2D(0, 1), 0);
+	Pawn->ApplyGaitRequest(ECombatForgeGait::Sprint, true);
+	TestTrue(TEXT("Blocked stand rejects sprint and stays crouched"), !Movement->bWantsToCrouch && Pawn->bIsCrouched
+		&& Pawn->GetCharacterState().bIsCrouching && !Pawn->GetCharacterState().bIsSprinting);
+	TestEqual(TEXT("Short capsule under beam"), Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), 50.0f);
+	TestEqual(TEXT("Crouched speed under beam"), Movement->GetMaxSpeed(), Pawn->GaitSettings.CrouchSpeed);
+	Beam->DestroyComponent();
+	Tick();
+	TestFalse(TEXT("Stand retries after clearance"), Pawn->bIsCrouched || Pawn->GetCharacterState().bIsCrouching);
+	TestEqual(TEXT("Full capsule restored"), Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), StandingHeight);
+	TestEqual(TEXT("Standing cap restored"), Movement->GetMaxSpeed(), Movement->MaxWalkSpeed);
 	Controller->UnPossess();
 	TestNull(TEXT("Unpossessed pawn releases the tree"), Pawn->GetStateTreeComponent());
 	return true;
@@ -348,6 +382,140 @@ bool FCombatForgeStateTreeMontageTest::RunTest(const FString& Parameters)
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeMovementSnapshotTest,
+	"CombatForge.StateTree.MovementSnapshot",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeMovementSnapshotTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper World;
+	if (!World.CreateTestWorld(EWorldType::Game) || !World.BeginPlayInTestWorld())
+	{
+		return false;
+	}
+
+	ACombatForgeCharacter* Pawn = World.GetTestWorld()->SpawnActor<ACombatForgeCharacter>();
+	UCharacterMovementComponent* Movement = Pawn->GetCharacterMovement();
+	Movement->bRunPhysicsWithNoController = true;
+	Movement->bOrientRotationToMovement = false;
+	Pawn->SetActorRotation(FRotator(0, 90, 0));
+	Pawn->GaitSettings.bEnabled = true;
+	UBoxComponent* Floor = NewObject<UBoxComponent>(World.GetTestWorld()->SpawnActor<AActor>());
+	Floor->SetBoxExtent(FVector(500, 500, 10));
+	Floor->SetWorldLocation(FVector(0, 0, -Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 12));
+	Floor->SetCollisionProfileName(TEXT("BlockAll"));
+	Floor->RegisterComponent();
+	Movement->SetMovementMode(MOVE_Walking);
+
+	FCombatForgeCharacterAnimState Snapshot;
+	auto Tick = [&]()
+	{
+		World.TickTestWorld(1.0f / 60.0f);
+		Pawn->GetSharedCharacterState()->UpdateAnimState(Snapshot);
+		TestTrue(TEXT("Velocity copied"), Snapshot.Velocity.Equals(Movement->Velocity));
+		TestTrue(TEXT("Acceleration copied"), Snapshot.Acceleration.Equals(Movement->GetCurrentAcceleration()));
+		TestEqual(TEXT("Ground state copied"), Snapshot.bIsGrounded, Movement->IsMovingOnGround());
+		TestTrue(TEXT("Planar speed copied"), FMath::IsNearlyEqual(double(Snapshot.PlanarSpeedCmPerSecond), Movement->Velocity.Size2D(), 0.001));
+	};
+	Tick();
+	TestTrue(TEXT("Idle on floor"), Snapshot.bIsGrounded && Snapshot.HorizontalSpeed == 0);
+	Pawn->GetSharedCharacterState()->UpdateMovementInput(FVector2D(0, 1), 0);
+	Pawn->ApplyGaitRequest(ECombatForgeGait::Sprint, true);
+	for (int32 Frame = 0; Frame < 25; ++Frame)
+	{
+		Pawn->AddMovementInput(FVector::ForwardVector, 1.0f, true);
+		Tick();
+	}
+	TestTrue(TEXT("Physical speed exceeds normalized range"), Snapshot.HorizontalSpeed == 1.0f
+		&& Snapshot.PlanarSpeedCmPerSecond == 540.0f && Snapshot.ApprovedGait == ECombatForgeGait::Sprint);
+	TestTrue(TEXT("Travel is left of facing"), Snapshot.LocalVelocity.Equals(FVector2D(0, -540), 0.001)
+		&& FMath::IsNearlyEqual(Snapshot.FacingYaw, 90.0f));
+	Tick();
+	TestTrue(TEXT("Braking with no acceleration"), Snapshot.Acceleration.IsNearlyZero()
+		&& Snapshot.PlanarSpeedCmPerSecond > 0 && Snapshot.PlanarSpeedCmPerSecond < 540);
+	Floor->DestroyComponent();
+	Movement->SetMovementMode(MOVE_Falling);
+	Tick();
+	TestTrue(TEXT("Falling"), Snapshot.bIsFalling && Snapshot.bIsInAir && !Snapshot.bIsGrounded && Snapshot.Velocity.Z < 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FCombatForgeGaitTest,
+	"CombatForge.StateTree.Gait",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeGaitTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper World;
+	if (!World.CreateTestWorld(EWorldType::Game) || !World.BeginPlayInTestWorld())
+	{
+		return false;
+	}
+
+	ACombatForgeCharacter* Player = World.GetTestWorld()->SpawnActorDeferred<ACombatForgePlayerCharacter>(
+		ACombatForgePlayerCharacter::StaticClass(), FTransform::Identity);
+	Player->GetStateTreeComponent()->SetStartLogicAutomatically(false);
+	Player->FinishSpawning(FTransform::Identity);
+	ACombatForgeCharacter* AI = World.GetTestWorld()->SpawnActor<ACombatForgeAICharacter>(FVector(300, 0, 0), FRotator::ZeroRotator);
+	for (ACombatForgeCharacter* Character : {Player, AI})
+	{
+		UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
+		UAbilitySystemComponent* ASC = Character->GetAbilitySystemComponent();
+		const FGameplayAttribute Speed = UCombatForgeAttributeSet::GetWalkSpeedAttribute();
+		ASC->SetNumericAttributeBase(Speed, 400.0f);
+		const float LegacyCrouch = Movement->MaxWalkSpeedCrouched;
+		Character->GetSharedCharacterState()->UpdateMovementInput(FVector2D(0, 1), 0);
+		Character->ApplyGaitRequest(ECombatForgeGait::Walk, true);
+		TestEqual(TEXT("Legacy run"), Movement->MaxWalkSpeed, 400.0f);
+		TestEqual(TEXT("Legacy crouch"), Movement->MaxWalkSpeedCrouched, LegacyCrouch);
+
+		Character->GaitSettings.bEnabled = true;
+		Character->GaitSettings.WalkSpeed = 160.0f;
+		Character->ApplyGaitRequest(ECombatForgeGait::Walk, true);
+		TestEqual(TEXT("Authored walk"), Movement->MaxWalkSpeed, 160.0f);
+		Character->ApplyGaitRequest(ECombatForgeGait::Sprint, false);
+		TestEqual(TEXT("Task can reject sprint"), Movement->MaxWalkSpeed, 400.0f);
+		Character->GetSharedCharacterState()->UpdateMovementInput(FVector2D(0, -1), 0);
+		Character->ApplyGaitRequest(ECombatForgeGait::Sprint, true);
+		TestFalse(TEXT("Backward input rejects sprint"), Character->GetCharacterState().bIsSprinting);
+		Character->GetSharedCharacterState()->UpdateMovementInput(FVector2D(0, 1), 0);
+		Character->ApplyGaitRequest(ECombatForgeGait::Sprint, true);
+		TestEqual(TEXT("Sprint"), Movement->MaxWalkSpeed, 540.0f);
+		TestEqual(TEXT("Crouch cap"), Movement->MaxWalkSpeedCrouched, 130.0f);
+
+		UGameplayEffect* SpeedEffect = NewObject<UGameplayEffect>();
+		SpeedEffect->DurationPolicy = EGameplayEffectDurationType::Infinite;
+		FGameplayModifierInfo& Modifier = SpeedEffect->Modifiers.AddDefaulted_GetRef();
+		Modifier.Attribute = Speed;
+		Modifier.ModifierOp = EGameplayModOp::Additive;
+		Modifier.ModifierMagnitude = FScalableFloat(-200.0f);
+		const FActiveGameplayEffectHandle Handle = ASC->ApplyGameplayEffectToSelf(SpeedEffect, 1.0f, ASC->MakeEffectContext());
+		TestEqual(TEXT("Sprint slowed once"), Movement->MaxWalkSpeed, 270.0f);
+		TestEqual(TEXT("Crouch slowed once"), Movement->MaxWalkSpeedCrouched, 65.0f);
+		Character->SetStrafeMovementMode(true);
+		TestFalse(TEXT("Entering strafe cancels sprint"), Character->GetCharacterState().bIsSprinting);
+		Character->ApplyGaitRequest(ECombatForgeGait::Sprint, true);
+		TestFalse(TEXT("Strafe rejects sprint"), Character->GetCharacterState().bIsSprinting);
+		TestEqual(TEXT("Strafe slowed once"), Movement->MaxWalkSpeed, 110.0f);
+		ASC->RemoveActiveGameplayEffect(Handle);
+		TestEqual(TEXT("Strafe restored"), Movement->MaxWalkSpeed, 220.0f);
+		TestEqual(TEXT("Crouch restored"), Movement->MaxWalkSpeedCrouched, 130.0f);
+		Modifier.ModifierMagnitude = FScalableFloat(200.0f);
+		const FActiveGameplayEffectHandle Boost = ASC->ApplyGameplayEffectToSelf(SpeedEffect, 1.0f, ASC->MakeEffectContext());
+		TestEqual(TEXT("Boost respects strafe cap"), Movement->MaxWalkSpeed, 220.0f);
+		TestEqual(TEXT("Boost respects crouch cap"), Movement->MaxWalkSpeedCrouched, 130.0f);
+		Character->SetStrafeMovementMode(false);
+		TestEqual(TEXT("Run follows boost"), Movement->MaxWalkSpeed, 600.0f);
+		ASC->RemoveActiveGameplayEffect(Boost);
+		Character->GetSharedCharacterState()->UpdateMovementInput(FVector2D::ZeroVector, 0);
+		Character->ApplyGaitRequest(ECombatForgeGait::Sprint, true);
+		TestEqual(TEXT("Idle restores run cap"), Movement->MaxWalkSpeed, 400.0f);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FCombatForgeGroundMovementTest,
 	"CombatForge.StateTree.GroundMovement",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -376,6 +544,17 @@ bool FCombatForgeGroundMovementTest::RunTest(const FString& Parameters)
 		Axis.InputAction->ValueType = EInputActionValueType::Axis2D;
 		return Axis.InputAction.Get();
 	};
+	Player->GaitSettings.bEnabled = true;
+	Player->GaitSettings.SprintThreshold = 0.625f;
+	auto AddButton = [Input](FGameplayTag Tag)
+	{
+		UInputAction* Button = NewObject<UInputAction>();
+		Input->SetInputActionBinding(Button, Tag);
+		return Button;
+	};
+	const UInputAction* Walk = AddButton(CombatForge_Input_Walk);
+	const UInputAction* Sprint = AddButton(CombatForge_Input_Sprint);
+	const UInputAction* Crouch = AddButton(CombatForge_Input_Crouch);
 	const UInputAction* Move = AddAxis(CombatForge_Event_Move);
 	const UInputAction* Look = AddAxis(CombatForge_Event_Look);
 	auto* Component = CastChecked<UCombatForgeCharacterStateTree>(Player->GetStateTreeComponent());
@@ -423,11 +602,37 @@ bool FCombatForgeGroundMovementTest::RunTest(const FString& Parameters)
 	Tick();
 	TestTrue(TEXT("Held direction follows camera yaw"), Player->GetLastMovementInputVector().Equals(FVector(0, 0.5, 0)));
 
+	Send(Sprint, ETriggerEvent::Started, {});
+	Tick();
+	TestTrue(TEXT("Below sprint threshold stays analog"), State.RequestedGait == ECombatForgeGait::Sprint
+		&& !State.bIsSprinting && Player->GetLastMovementInputVector().Equals(FVector(0, 0.5, 0)));
+	Send(Move, ETriggerEvent::Triggered, FVector2D(0, 0.625));
+	Tick();
+	TestTrue(TEXT("Threshold approves sprint without changing sample"), State.bIsSprinting
+		&& State.MovementInput.Equals(FVector2D(0, 0.625)) && Player->GetLastMovementInputVector().Equals(FVector(0, 1, 0)));
+	Send(Move, ETriggerEvent::Triggered, FVector2D(0.75, 0));
+	Tick();
+	TestTrue(TEXT("Sideways rejects sprint immediately"), !State.bIsSprinting
+		&& Player->GetLastMovementInputVector().Equals(FVector(-0.75, 0, 0)));
+	Send(Move, ETriggerEvent::Triggered, FVector2D(0, 0.75));
+	Send(Walk, ETriggerEvent::Started, {});
+	Tick();
+	TestEqual(TEXT("Walk wins simultaneous holds"), State.ApprovedGait, ECombatForgeGait::Walk);
+	Send(Walk, ETriggerEvent::Completed, {});
+	Tick();
+	TestTrue(TEXT("Walk release restores held sprint"), State.bIsSprinting);
+
 	Component->StopLogic(TEXT("Leave locomotion"));
 	Tick();
 	TestTrue(TEXT("No active movement task, no movement applied"), !State.bIsMoving && Player->GetLastMovementInputVector().IsNearlyZero());
 	Component->StartLogic();
 	TestTrue(TEXT("Held input selects Move on re-entry"), State.bIsMoving);
+	Tick();
+	TestTrue(TEXT("Held sprint resumes after interruption"), State.bIsSprinting);
+	Send(Sprint, ETriggerEvent::Canceled, {});
+	Tick();
+	TestTrue(TEXT("Sprint release restores analog"), !State.bIsSprinting
+		&& Player->GetLastMovementInputVector().Equals(FVector(0, 0.75, 0)));
 	Send(Move, ETriggerEvent::Completed, Forward);
 	Send(Look, ETriggerEvent::Canceled, Forward);
 	Tick();
@@ -440,10 +645,14 @@ bool FCombatForgeGroundMovementTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Canceled movement returns to Idle"), !State.bIsMoving && State.MovementInput.IsNearlyZero());
 	Send(Move, ETriggerEvent::Triggered, Forward);
 	Send(Look, ETriggerEvent::Triggered, Forward);
+	Send(Sprint, ETriggerEvent::Started, {});
+	Send(Crouch, ETriggerEvent::Started, {});
 	Tick();
+	TestTrue(TEXT("Held crouch sampled"), State.bWantsCrouch);
 	Controller->UnPossess();
 	Tick();
 	TestTrue(TEXT("Controller loss clears held axes"), !State.bHasMovementInput && !State.bHasLookInput && !State.bIsMoving);
+	TestTrue(TEXT("Controller loss clears holds"), !State.bWantsCrouch && State.RequestedGait == ECombatForgeGait::Run);
 	TestTrue(TEXT("Axes never become pending commands"), Input->GetPendingEvents().IsEmpty());
 	return true;
 }

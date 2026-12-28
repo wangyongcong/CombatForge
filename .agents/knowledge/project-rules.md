@@ -3,7 +3,7 @@ title: Project rules - standing engineering rulings and their rationale
 type: knowledge
 status: living
 created: 2026-12-21
-updated: 2026-12-24
+updated: 2026-12-28
 summary: Standing rules for CombatForge with rationale and concrete application guidelines. AGENTS.md summarizes them as one-liners; read the matching section here before work in that area.
 ---
 
@@ -28,6 +28,7 @@ Each rule is summarized in `AGENTS.md` as a one-liner; this doc records why the 
 ## Authoring, debugging, and code style
 
 - **Data-driven authoring.** Author command tables, combo transitions, reaction profiles, timing windows, priorities, and consume behavior in data assets, GAS, and StateTree instead of branching on hardcoded move names or enemy archetypes.
+- **Blueprint graph layout.** After adding, changing, removing, or reconnecting nodes in any Blueprint, including Animation Blueprints, always format each affected graph. Align related nodes, space branches apart, and minimize wire crossings without changing connections or values during formatting. Visually inspect the finished layout in Unreal Editor for overlaps, obscured labels, and hard-to-follow wires.
 - **Debuggability is mandatory.** Keep input timeline visibility, candidate match/rejection reasons, and state/combat diagnostics available in development builds.
 - **Concise comments and clean UE categories.** Keep implementation comments brief and focused on invariants or traps. Put short doc comments directly above Blueprint-exposed `UPROPERTY` fields so editor tooltips live beside the declaration. Use flat singular `UPROPERTY` categories without `|` or `CombatForge`/`Combat` prefixes, and two-segment `Module|Feature` `UFUNCTION` categories (e.g. `CombatForge|Ability`).
 

@@ -36,6 +36,32 @@ struct FCombatForgeHitHandler
 	TWeakObjectPtr<UCombatForgeGameplayAbility> Ability;
 };
 
+USTRUCT(BlueprintType)
+struct COMBATFORGE_API FCombatForgeGaitSettings
+{
+	GENERATED_BODY()
+
+	/** Use gait limits relative to the GAS Walk Speed attribute as the run speed. */
+	UPROPERTY(EditAnywhere, Category = "Movement")
+	bool bEnabled = false;
+
+	/** Walking speed in cm/s before GAS modifiers. */
+	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "0"))
+	float WalkSpeed = 165.0f;
+
+	/** Sprint speed in cm/s before GAS modifiers. */
+	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "0"))
+	float SprintSpeed = 540.0f;
+
+	/** Minimum forward input required to sprint. */
+	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "0", ClampMax = "1"))
+	float SprintThreshold = 0.6f;
+
+	/** Crouch speed limit in cm/s before slows. */
+	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "0"))
+	float CrouchSpeed = 130.0f;
+};
+
 UCLASS(BlueprintType, Blueprintable)
 class COMBATFORGE_API ACombatForgeCharacter : public ACharacter
 	, public IAbilitySystemInterface
@@ -58,7 +84,7 @@ public:
 	void SetWantsJump(bool bInWantsJump) { SharedCharacterState->bWantsJump = bInWantsJump; }
 
 	UFUNCTION(BlueprintCallable, Category = "CombatForge|State")
-	void SetCharacterStateCrouching(bool bInIsCrouching) { SharedCharacterState->bIsCrouching = bInIsCrouching; }
+	void SetCharacterStateCrouching(bool bInIsCrouching);
 
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
@@ -142,6 +168,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CombatForge|Movement")
 	void SetLockOnMovementMode(bool bLockOnEnabled, AActor* Target = nullptr);
 
+	/** Optional standing gaits and crouch limit for ground movement. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Movement")
+	FCombatForgeGaitSettings GaitSettings;
+
+	void ApplyGaitRequest(ECombatForgeGait Request, bool bAllowSprint);
 	void ResolveMaxWalkSpeed(float MaxWalkSpeed);
 	void ResolveMaxWalkSpeed();
 

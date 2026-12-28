@@ -39,14 +39,19 @@ EStateTreeRunStatus FCombatForgeTaskGroundMove::Tick(FStateTreeExecutionContext&
 		return EStateTreeRunStatus::Failed;
 	}
 
-	auto CharacterState = InstanceData.Character->GetSharedCharacterState();
-	if (CharacterState->bHasMovementInput)
-	{
-		FVector MovementInput(CharacterState->MovementInput.X, CharacterState->MovementInput.Y, 0.0f);
-		InstanceData.Character->AddMovementInput(MovementInput, SpeedScaled);
-	}
-
+	ApplyMovement(*InstanceData.Character, SpeedScaled, true);
 	return EStateTreeRunStatus::Running;
+}
+
+void FCombatForgeTaskGroundMove::ApplyMovement(ACombatForgeCharacter& Character, float InputScale, bool bAllowSprint)
+{
+	const UCombatForgeCharacterState& State = Character.GetCharacterState();
+	Character.ApplyGaitRequest(State.RequestedGait, bAllowSprint);
+	if (State.bHasMovementInput)
+	{
+		const FVector2D Input = State.bIsSprinting ? State.MovementInput.GetSafeNormal() : State.MovementInput;
+		Character.AddMovementInput(FVector(Input, 0.0), InputScale);
+	}
 }
 
 void FCombatForgeTaskGroundMove::ExitState(FStateTreeExecutionContext& Context,
@@ -56,6 +61,7 @@ void FCombatForgeTaskGroundMove::ExitState(FStateTreeExecutionContext& Context,
 	if (InstanceData.Character != nullptr)
 	{
 		UCombatForgeCharacterState* CharacterState = InstanceData.Character->GetSharedCharacterState();
+		InstanceData.Character->ApplyGaitRequest(ECombatForgeGait::Run, false);
 		CharacterState->bIsMoving = false;
 	}
 	FCombatForgeTaskBase::ExitState(Context, Transition);

@@ -16,6 +16,7 @@ class ARobotPlayerCharacter : public ACombatForgeCharacter
 
 public:
 	ARobotPlayerCharacter();
+	virtual void NotifyControllerChanged() override;
 	virtual void BeginPlay() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 

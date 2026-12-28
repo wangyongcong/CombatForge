@@ -18,6 +18,8 @@ struct COMBATFORGE_API FCombatForgeTaskGroundMove : public FCombatForgeTaskBase
 	UPROPERTY(EditAnywhere, Category = "Parameter", meta = (ClampMin = "0.0"))
 	float SpeedScaled = 1.0f;
 
+	static void ApplyMovement(ACombatForgeCharacter& Character, float InputScale, bool bAllowSprint);
+
 	FCombatForgeTaskGroundMove();
 
 	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;

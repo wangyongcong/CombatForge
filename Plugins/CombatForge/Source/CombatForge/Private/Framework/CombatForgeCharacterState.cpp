@@ -110,10 +110,6 @@ void UCombatForgeCharacterState::UpdateMovementInput(const FVector2D& Axis, doub
 {
 	bHasMovementInput = !Axis.IsNearlyZero();
 	MovementInput = bHasMovementInput ? FVector2D(Axis.Y, Axis.X).GetRotated(ControlYaw) : FVector2D::ZeroVector;
-	if (bHasMovementInput && bIsSprinting)
-	{
-		MovementInput.Normalize();
-	}
 }
 
 void UCombatForgeCharacterState::UpdateAnimState(FCombatForgeCharacterAnimState& AnimState)
@@ -122,6 +118,13 @@ void UCombatForgeCharacterState::UpdateAnimState(FCombatForgeCharacterAnimState&
 	AnimState.StrafeDirection = StrafeDirection;
 	AnimState.StrafeSpeed = StrafeSpeed;
 	AnimState.StrafeState = StrafeState;
+	AnimState.PlanarSpeedCmPerSecond = HorizontalSpeed;
+	AnimState.LocalVelocity = FVector2D(HorizontalVelocity).GetRotated(-FacingYaw);
+	AnimState.Acceleration = Acceleration;
+	AnimState.FacingYaw = FacingYaw;
+	AnimState.bIsGrounded = bIsGrounded;
+	AnimState.bIsFalling = bIsFalling;
+	AnimState.ApprovedGait = ApprovedGait;
 	AnimState.HorizontalSpeed = NormalizedHorizontalSpeed;
 	AnimState.FloorDistance = FloorDistance;
 	AnimState.bIsCloseToFloor = bIsCloseToFloor;

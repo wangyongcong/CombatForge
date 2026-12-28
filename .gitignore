@@ -44,6 +44,9 @@ Build/*
 *.exp
 *.dmp
 
+# Generated art and review media
+/Art/
+
 # Build and tool caches
 .dotnet_cli/
 /.cache/

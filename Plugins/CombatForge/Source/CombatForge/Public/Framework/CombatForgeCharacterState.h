@@ -125,6 +125,14 @@ struct COMBATFORGE_API FCombatForgeFacingRequest
 	uint8 bActive : 1 = false;
 };
 
+UENUM(BlueprintType)
+enum class ECombatForgeGait : uint8
+{
+	Walk,
+	Run,
+	Sprint
+};
+
 USTRUCT(BlueprintType)
 struct COMBATFORGE_API FCombatForgeCharacterAnimState
 {
@@ -133,6 +141,35 @@ struct COMBATFORGE_API FCombatForgeCharacterAnimState
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "State")
 	FVector Velocity = FVector::ZeroVector;
 
+	/** Planar speed in cm/s before normalization. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Movement")
+	float PlanarSpeedCmPerSecond = 0.0f;
+
+	/** Forward and right travel in actor space, in cm/s. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Movement")
+	FVector2D LocalVelocity = FVector2D::ZeroVector;
+
+	/** World acceleration reported by Character Movement in cm/s squared. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Movement")
+	FVector Acceleration = FVector::ZeroVector;
+
+	/** Actor yaw after facing requests, in degrees. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Movement")
+	float FacingYaw = 0.0f;
+
+	/** True while Character Movement is on the ground. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Movement")
+	bool bIsGrounded = false;
+
+	/** True while Character Movement is falling, including upward travel. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Movement")
+	bool bIsFalling = false;
+
+	/** Standing gait accepted by the active movement task. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Movement")
+	ECombatForgeGait ApprovedGait = ECombatForgeGait::Run;
+
+	/** Normalized speed, clamped to the range 0 to 1. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "State")
 	float HorizontalSpeed = 0.0f;
 
@@ -225,6 +262,21 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Transient, Category = "State")
 	FVector Acceleration = FVector::ZeroVector;
+
+	float FacingYaw = 0.0f;
+	bool bIsGrounded = false;
+
+	/** Current player or AI request, retained across movement interruptions. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Movement")
+	ECombatForgeGait RequestedGait = ECombatForgeGait::Run;
+
+	/** Held crouch request, independent of capsule clearance. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Movement")
+	bool bWantsCrouch = false;
+
+	/** Standing gait accepted by the active movement task. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Movement")
+	ECombatForgeGait ApprovedGait = ECombatForgeGait::Run;
 
 	void UpdateMovementInput(const FVector2D& Axis, double ControlYaw);
 

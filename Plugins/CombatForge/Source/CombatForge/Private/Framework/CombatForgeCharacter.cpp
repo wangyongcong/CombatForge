@@ -213,23 +213,93 @@ void ACombatForgeCharacter::SetStrafeMovementMode(bool bStrafeEnabled)
 		SharedCharacterState->StrafeDirection = 0.0f;
 	}
 
-	ResolveMaxWalkSpeed();
+	if (bStrafeEnabled && GaitSettings.bEnabled && SharedCharacterState->ApprovedGait == ECombatForgeGait::Sprint)
+	{
+		ApplyGaitRequest(ECombatForgeGait::Run, false);
+	}
+	else
+	{
+		ResolveMaxWalkSpeed();
+	}
+}
+
+void ACombatForgeCharacter::SetCharacterStateCrouching(bool bInIsCrouching)
+{
+	if (bInIsCrouching)
+	{
+		if (bIsCrouched)
+		{
+			// A blocked stand may have cleared the request without expanding the capsule.
+			GetCharacterMovement()->bWantsToCrouch = true;
+		}
+		else
+		{
+			Crouch();
+		}
+		ApplyGaitRequest(SharedCharacterState->ApprovedGait, false);
+	}
+	else
+	{
+		UnCrouch();
+	}
+}
+
+void ACombatForgeCharacter::ApplyGaitRequest(ECombatForgeGait Request, bool bAllowSprint)
+{
+	if (!GaitSettings.bEnabled)
+	{
+		return;
+	}
+
+	UCombatForgeCharacterState& State = *SharedCharacterState;
+	if (!State.bHasMovementInput)
+	{
+		Request = ECombatForgeGait::Run;
+	}
+	else if (Request == ECombatForgeGait::Sprint)
+	{
+		const double Forward = State.MovementInput.GetRotated(-GetControlRotation().Yaw).X;
+		if (!bAllowSprint || State.bIsStrafing || bIsCrouched || GetCharacterMovement()->bWantsToCrouch
+			|| Forward < GaitSettings.SprintThreshold)
+		{
+			Request = ECombatForgeGait::Run;
+		}
+	}
+	if (State.ApprovedGait != Request)
+	{
+		State.ApprovedGait = Request;
+		State.bIsSprinting = Request == ECombatForgeGait::Sprint;
+		ResolveMaxWalkSpeed();
+	}
 }
 
 void ACombatForgeCharacter::ResolveMaxWalkSpeed(float WalkSpeed)
 {
-	UCharacterMovementComponent* MovementComponent = GetCharacterMovement();
-	if (!SharedCharacterState->bIsStrafing)
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	const float BaseSpeed = AbilitySystemComponent->GetNumericAttributeBase(UCombatForgeAttributeSet::GetWalkSpeedAttribute());
+	const float Scale = BaseSpeed > 0.0f ? WalkSpeed / BaseSpeed : 0.0f;
+	const float SlowScale = BaseSpeed > 0.0f ? FMath::Min(Scale, 1.0f) : 1.0f;
+	float Speed = WalkSpeed;
+	if (GaitSettings.bEnabled)
 	{
-		MovementComponent->MaxWalkSpeed = WalkSpeed;
-		return;
+		if (SharedCharacterState->ApprovedGait == ECombatForgeGait::Walk)
+		{
+			Speed = GaitSettings.WalkSpeed * Scale;
+		}
+		else if (SharedCharacterState->ApprovedGait == ECombatForgeGait::Sprint)
+		{
+			Speed = GaitSettings.SprintSpeed * Scale;
+		}
 	}
-
-	// Scale the strafe cap by any slow on Walk Speed, so a movement slow also slows strafing instead of
-	// disappearing under the cap. Speed-ups do not raise the cap.
-	const float BaseWalkSpeed = AbilitySystemComponent->GetNumericAttributeBase(UCombatForgeAttributeSet::GetWalkSpeedAttribute());
-	const float SlowScale = BaseWalkSpeed > 0.0f ? FMath::Min(WalkSpeed / BaseWalkSpeed, 1.0f) : 1.0f;
-	MovementComponent->MaxWalkSpeed = FMath::Min(WalkSpeed, MaxStrafeSpeed * SlowScale);
+	if (SharedCharacterState->bIsStrafing)
+	{
+		Speed = FMath::Min(Speed, MaxStrafeSpeed * SlowScale);
+	}
+	Movement->MaxWalkSpeed = Speed;
+	if (GaitSettings.bEnabled)
+	{
+		Movement->MaxWalkSpeedCrouched = FMath::Min(Speed, GaitSettings.CrouchSpeed * SlowScale);
+	}
 }
 
 void ACombatForgeCharacter::ResolveMaxWalkSpeed()
@@ -363,6 +433,7 @@ void ACombatForgeCharacter::PostInitializeComponents()
 	Super::PostInitializeComponents();
 	UCharacterMovementComponent* MovementComponent = GetCharacterMovement();
 	USkeletalMeshComponent* MeshComponent = GetMesh();
+	MeshComponent->AddTickPrerequisiteActor(this);
 	MeshComponent->AddTickPrerequisiteComponent(MovementComponent);
 }
 
@@ -581,6 +652,9 @@ void ACombatForgeCharacter::UpdateCharacterState(float DeltaSeconds)
 	{
 		ApplyLockOnRotation(DeltaSeconds);
 	}
+
+	SharedCharacterState->FacingYaw = GetActorRotation().Yaw;
+	SharedCharacterState->bIsGrounded = MovementComponent->IsMovingOnGround();
 
 	// Detect state changes and send related events.
 

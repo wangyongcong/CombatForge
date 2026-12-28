@@ -7,6 +7,9 @@ namespace CombatForgeTags
 	// input tags
 	UE_DEFINE_GAMEPLAY_TAG(CombatForge_Input_Move, "CombatForge.Input.Move");
 	UE_DEFINE_GAMEPLAY_TAG(CombatForge_Input_Look, "CombatForge.Input.Look");
+	UE_DEFINE_GAMEPLAY_TAG(CombatForge_Input_Walk, "CombatForge.Input.Walk");
+	UE_DEFINE_GAMEPLAY_TAG(CombatForge_Input_Sprint, "CombatForge.Input.Sprint");
+	UE_DEFINE_GAMEPLAY_TAG(CombatForge_Input_Crouch, "CombatForge.Input.Crouch");
 
 	// source tags
 	UE_DEFINE_GAMEPLAY_TAG(CombatForge_Source_AnimNotify, "CombatForge.Source.AnimNotify");

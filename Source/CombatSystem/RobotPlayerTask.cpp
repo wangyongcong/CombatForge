@@ -4,22 +4,15 @@
 #include "Common/CombatForgeGameplayTags.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Input/CombatForgeActionInput.h"
+#include "StateTreeTask/CombatForgeTaskGroundMove.h"
 #include "StateTreeExecutionContext.h"
 #include "NativeGameplayTags.h"
 
 UE_DEFINE_GAMEPLAY_TAG_STATIC(RobotDodge, "CombatSystem.Event.Dodge");
 
-EStateTreeRunStatus FRobotPlayerTask::Tick(FStateTreeExecutionContext& Context, float DeltaTime) const
+static void ProcessRobotActions(ARobotPlayerCharacter& Player, FRobotPlayerTaskInstanceData& Data, bool bGrounded)
 {
 	using namespace CombatForgeTags;
-	ARobotPlayerCharacter& Player = *CastChecked<ARobotPlayerCharacter>(&*Context.GetOwner());
-	if (Player.GetAbilitySystemComponent()->FindAbilitySpecFromHandle(Player.ActionHandle)->IsActive())
-	{
-		return EStateTreeRunStatus::Running;
-	}
-
-	FInstanceDataType& Data = Context.GetInstanceData(*this);
-	const bool bGrounded = Player.GetCharacterMovement()->IsMovingOnGround();
 	if (!Data.bGuardHeld)
 	{
 		Player.SetCurrentStateTag(bGrounded ? FGameplayTag() : CombatForge_State_Jump);
@@ -53,5 +46,29 @@ EStateTreeRunStatus FRobotPlayerTask::Tick(FStateTreeExecutionContext& Context, 
 			}
 		}
 	}
+}
+
+EStateTreeRunStatus FRobotPlayerTask::Tick(FStateTreeExecutionContext& Context, float DeltaTime) const
+{
+	ARobotPlayerCharacter& Player = *CastChecked<ARobotPlayerCharacter>(&*Context.GetOwner());
+	UCombatForgeCharacterState& State = *Player.GetSharedCharacterState();
+	const UCharacterMovementComponent* Movement = Player.GetCharacterMovement();
+	const bool bGrounded = Movement->IsMovingOnGround();
+	if (!Player.GetAbilitySystemComponent()->FindAbilitySpecFromHandle(Player.ActionHandle)->IsActive())
+	{
+		ProcessRobotActions(Player, Context.GetInstanceData(*this), bGrounded);
+	}
+
+	if (State.bHasLookInput)
+	{
+		Player.AddControllerYawInput(State.LookInput.X);
+		Player.AddControllerPitchInput(State.LookInput.Y);
+	}
+	if (State.bWantsCrouch != Movement->bWantsToCrouch && (bGrounded || !State.bWantsCrouch))
+	{
+		Player.SetCharacterStateCrouching(State.bWantsCrouch);
+	}
+	State.bIsMoving = State.bHasMovementInput;
+	FCombatForgeTaskGroundMove::ApplyMovement(Player, 1.0f, bGrounded && !State.CurrentStateTag.IsValid());
 	return EStateTreeRunStatus::Running;
 }

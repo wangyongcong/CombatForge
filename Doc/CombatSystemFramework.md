@@ -4,7 +4,7 @@ title: CombatForge Gameplay Framework
 domain: combat
 status: baseline
 owner: gameplay-engineering
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 summary: Ownership and runtime flow for the UE 5.9 port of Shawarma's reusable player and AI combat systems.
 ---
 
@@ -38,9 +38,15 @@ Pending input and accepted combo input have distinct lifetimes. Shawarma's buffe
 
 Use `/CombatForge/StateTree/ST_GroundLocomotion` as a starting tree on `ACombatForgePlayerCharacter` with a `UCombatForgeActionInput` component. Bind 2D actions in Input Direction Bindings using `CombatForge.Event.Move` and `CombatForge.Event.Look`. These tags select the sampled axes. Remove the old Move, Move Stop, Look and Look Stop handlers when migrating a tree. Discrete actions still use pending commands and events.
 
-Enhanced Input updates each axis on Triggered and clears it on Completed or Canceled. The input component publishes the current values to `CharacterState` before the tree ticks. Movement intent follows controller yaw even when the stick stays still. Sprint normalizes nonzero movement. Controller loss clears both axes. `bHasMovementInput` indicates intent even while movement is disallowed, and Character Movement supplies actual velocity.
+Enhanced Input updates each axis on Triggered and clears it on Completed or Canceled. The input component publishes the current values to `CharacterState` before the tree ticks. Movement intent follows controller yaw even when the stick stays still. Controller loss clears both axes and held locomotion requests. `bHasMovementInput` indicates intent even while movement is disallowed, and Character Movement supplies actual velocity.
 
 The Grounded parent runs Look. On entry the tree selects Move if `CharacterState.bHasMovementInput` is true and otherwise falls back to Idle. On Tick transitions check the same flag in both directions. Only Move runs Ground Move, which applies `AddMovementInput` with the authored input multiplier `SpeedScaled`. Returning to Grounded with a held direction requires no new press. When integrating into a larger tree, keep jump and combat transitions in the owning tree and allow only one active task to apply a given axis.
+
+Enable Gait Settings on the character to opt into walk and sprint. With a sampled Move axis, bind held buttons in Input Action Bindings to `CombatForge.Input.Walk`, `CombatForge.Input.Sprint` and `CombatForge.Input.Crouch`. These update requests without entering the combat command queue. Walk takes precedence over sprint. Run is the default. AI tasks can supply the same `RequestedGait` and world movement intent without an input component.
+
+Ground Move checks the forward input threshold against controller yaw and applies the accepted gait. Only approved sprint normalizes the applied vector. The sampled vector retains its magnitude. No movement, strafe, crouch and a pending crouch prevent sprint. GAS Walk Speed supplies the run speed in cm/s. Its current-to-base ratio scales walk and sprint, and slows reduce the strafe and crouch caps. Unconfigured characters retain the original Walk Speed and strafe rules.
+
+Enable crouching on Character Movement and set its crouched half-height. The owning tree handles the held request or runs Crouch for a stance state. Both request a capsule change. If a ceiling blocks standing, Character Movement retries and the snapshot retains the actual stance. After movement, `UpdateAnimState` copies world velocity and acceleration, local forward/right velocity, facing yaw, ground state, approved gait and actual crouch. `HorizontalSpeed` remains normalized, while `PlanarSpeedCmPerSecond` preserves physical speed.
 
 ## Jump and air steering
 
@@ -63,9 +69,27 @@ AI Patrol starts the controller's spline mover on entry. The controller ticks th
 ## Tags and integration differences
 
 - Treat an input request or `CombatForge.Event.*` notification as a signal. Use `CombatForge.State.*` for active facts and windows. Keep ability, cooldown and effect tags distinct. The port retains counted character state tags alongside ASC tags.
-- Bind each axis once. The Robot 3 sandbox retains its own tree and direct `CombatForge.Input.Move` and `CombatForge.Input.Look` bindings. Combining direct and sampled bindings for one action can apply it twice.
+- Bind each axis once. Robot 3 uses `ST_RobotPlayer` with sampled Move and Look. Its action task applies Look and shared Ground Move once before Character Movement, including held steering through Jump and attacks. Keep direct axis bindings off.
 - Hit, guard and guard break use the equipment owner's `EquippedWeapon` gameplay tag. Guard break selects the broken guard reaction through a Chooser. No Shawarma inventory or weapon montage base is required. Target tracing uses the controller viewpoint or the actor transform.
 - A custom movement component and a custom animation instance remain optional extensions. GAS tag consolidation, combo changes and AI hardening belong to the subsequent refactor.
+
+## Robot 3 controls
+
+`IMC_RobotPlayer` uses run as the default gait. Hold sprint while moving forward. Dodge and roll respond to separate presses.
+
+| Action | Keyboard and mouse | Xbox | PlayStation |
+| --- | --- | --- | --- |
+| Move | WASD | Left stick | Left stick |
+| Camera | Mouse or arrow keys | Right stick | Right stick |
+| Walk (hold) | Left Alt | LT | L2 |
+| Sprint (hold) | Left Shift | RB | R1 |
+| Crouch (hold) | C | Left stick click | L3 |
+| Jump | Space | A | Cross |
+| Dodge | Left Ctrl | B | Circle |
+| Roll | Q | RT | R2 |
+| Light attack | Left mouse | X | Square |
+| Heavy attack | R | Y | Triangle |
+| Guard (hold) | Right mouse | LB | L1 |
 
 ## Verification
 
