@@ -6,6 +6,7 @@
 
 class ACombatForgeCharacter;
 class ACombatForgeAIController;
+class UCombatForgeCharacterState;
 class UCombatForgeEnemyState;
 
 USTRUCT()
@@ -15,6 +16,9 @@ struct FCombatForgeTaskDataCommon
 
 	UPROPERTY(EditAnywhere, Category = "Context")
 	TObjectPtr<ACombatForgeCharacter> Character = nullptr;
+
+	TWeakObjectPtr<UCombatForgeCharacterState> HandlerOwner;
+	TArray<FDelegateHandle> HandlerHandles;
 };
 
 USTRUCT()

@@ -19,7 +19,7 @@ enum class ECombatForgeAbilityEventBehavior : uint8
 
 /**
  * Immutable per-state event-handler config.
- * Handlers are authored on tasks and registered into shared character state by reference while active.
+ * Tasks author handlers. Each active registration owns an immutable copy.
  */
 USTRUCT(BlueprintType, meta = (Hidden))
 struct COMBATFORGE_API FCombatForgeEventHandler

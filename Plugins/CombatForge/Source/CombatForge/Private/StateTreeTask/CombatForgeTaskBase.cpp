@@ -11,12 +11,25 @@
 #include UE_INLINE_GENERATED_CPP_BY_NAME(CombatForgeTaskBase)
 
 EStateTreeRunStatus FCombatForgeTaskBase::EnterState(FStateTreeExecutionContext& Context,
-                                                     const FStateTreeTransitionResult& Transition) const
+	const FStateTreeTransitionResult& Transition) const
 {
 	if (!EventHandlers.IsEmpty())
 	{
-		FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
-		RegisterEventHandlers(InstanceData.Character);
+		FInstanceDataType& Data = Context.GetInstanceData(*this);
+		if (ensureMsgf(Data.Character, TEXT("CombatForge task declares event handlers but has no Character. Check the StateTree context binding.")))
+		{
+			UCombatForgeCharacterState* State = Data.Character->GetSharedCharacterState();
+			Data.HandlerOwner = State;
+			Data.HandlerHandles.Reserve(EventHandlers.Num());
+			for (const FInstancedStruct& Handler : EventHandlers)
+			{
+				const FDelegateHandle Handle = State->EventHandlerQueue.RegisterEventHandler(Handler);
+				if (Handle.IsValid())
+				{
+					Data.HandlerHandles.Add(Handle);
+				}
+			}
+		}
 	}
 
 	return FStateTreeTaskCommonBase::EnterState(Context, Transition);
@@ -26,53 +39,19 @@ void FCombatForgeTaskBase::ExitState(FStateTreeExecutionContext& Context, const 
 {
 	if (!EventHandlers.IsEmpty())
 	{
-		FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
-		UnregisterEventHandlers(InstanceData.Character);
+		FInstanceDataType& Data = Context.GetInstanceData(*this);
+		if (UCombatForgeCharacterState* State = Data.HandlerOwner.Get())
+		{
+			for (FDelegateHandle Handle : Data.HandlerHandles)
+			{
+				State->EventHandlerQueue.UnregisterEventHandler(Handle);
+			}
+		}
+		Data.HandlerHandles.Reset();
+		Data.HandlerOwner.Reset();
 	}
 
 	FStateTreeTaskCommonBase::ExitState(Context, Transition);
-}
-
-void FCombatForgeTaskBase::RegisterEventHandlers(ACombatForgeCharacter* Character) const
-{
-	if (!ensureMsgf(Character != nullptr,
-		TEXT("CombatForge task declares event handlers but has no Character. Check the StateTree context binding.")))
-	{
-		return;
-	}
-
-	// An unresolved entry is skipped so the remaining handlers still register, and so that
-	// Unregister skips the same entries and the two stay balanced over the array.
-	FCombatForgeEventHandlerQueue& HandlerQueue = Character->GetSharedCharacterState()->EventHandlerQueue;
-	for (const FInstancedStruct& HandlerData : EventHandlers)
-	{
-		const FCombatForgeEventHandler* Handler = HandlerData.GetPtr<FCombatForgeEventHandler>();
-		if (!ensureMsgf(Handler != nullptr,
-			TEXT("CombatForge task has an event handler entry with no type selected.")))
-		{
-			continue;
-		}
-
-		HandlerQueue.RegisterEventHandler(*Handler);
-	}
-}
-
-void FCombatForgeTaskBase::UnregisterEventHandlers(ACombatForgeCharacter* Character) const
-{
-	if (Character == nullptr)
-	{
-		// Mirrors a registration that was already skipped; RegisterEventHandlers reported it.
-		return;
-	}
-
-	FCombatForgeEventHandlerQueue& HandlerQueue = Character->GetSharedCharacterState()->EventHandlerQueue;
-	for (const FInstancedStruct& HandlerData : EventHandlers)
-	{
-		if (const FCombatForgeEventHandler* Handler = HandlerData.GetPtr<FCombatForgeEventHandler>())
-		{
-			HandlerQueue.UnregisterEventHandler(*Handler);
-		}
-	}
 }
 
 void FCombatForgeTaskBase::ForEachCombatEvent(FStateTreeExecutionContext& Context, ACombatForgeCharacter* Character,

@@ -9,7 +9,6 @@
 #include "CombatForgeTaskBase.generated.h"
 
 class ACombatForgeCharacter;
-struct FCombatForgeEventHandler;
 struct FStateTreeSharedEvent;
 
 /**
@@ -31,10 +30,6 @@ protected:
 	/** Ignore expired or already claimed input while retaining ordinary gameplay events. */
 	static void ForEachCombatEvent(FStateTreeExecutionContext& Context, ACombatForgeCharacter* Character,
 		TFunctionRef<EStateTreeLoopEvents(const FStateTreeSharedEvent&)> Process);
-
-	/** Unresolved entries are skipped; a missing character skips them all. Neither fails the state. */
-	void RegisterEventHandlers(ACombatForgeCharacter* Character) const;
-	void UnregisterEventHandlers(ACombatForgeCharacter* Character) const;
 
 	UPROPERTY(EditAnywhere, Category = "Event",
 		meta = (BaseStruct = "/Script/CombatForge.CombatForgeEventHandler"))

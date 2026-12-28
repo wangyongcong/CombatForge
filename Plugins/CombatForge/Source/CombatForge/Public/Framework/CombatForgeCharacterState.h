@@ -7,6 +7,8 @@
 #include "Containers/Queue.h"
 #include "Framework/CombatForgeHitReactionTypes.h"
 #include "GameplayTagContainer.h"
+#include "StructUtils/SharedStruct.h"
+#include "StructUtils/StructView.h"
 #include "UObject/Object.h"
 #include "CombatForgeCharacterState.generated.h"
 
@@ -18,13 +20,15 @@ struct COMBATFORGE_API FCombatForgeEventHandlerQueue
 {
 	GENERATED_BODY()
 
-	void RegisterEventHandler(const FCombatForgeEventHandler& Handler);
-	void UnregisterEventHandler(const FCombatForgeEventHandler& Handler);
+	[[nodiscard]] FDelegateHandle RegisterEventHandler(FConstStructView Handler);
+	void UnregisterEventHandler(FDelegateHandle Handle);
 	void Reset();
 	bool ProcessEvent(ACombatForgeCharacter* Character, const FStateTreeSharedEvent& Event, bool& bConsumeEvent) const;
 
 private:
-	TMap<FGameplayTag, TArray<const FCombatForgeEventHandler*>> HandlersByEvent;
+	using FHandlerList = TArray<FDelegateHandle, TInlineAllocator<8>>;
+	TMap<FGameplayTag, FHandlerList> HandlersByEvent;
+	TMap<FDelegateHandle, FConstSharedStruct> Handlers;
 };
 
 UENUM(BlueprintType)

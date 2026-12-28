@@ -39,6 +39,7 @@
 #include "StateTreeTask/CombatForgeTaskTraceTarget.h"
 #include "StateTreeTask/CombatForgeTaskProcessEvent.h"
 #include "Tests/AutomationCommon.h"
+#include "UObject/UnrealType.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -71,7 +72,11 @@ bool FCombatForgeStateTreeInputTest::RunTest(const FString& Parameters)
 	UStateTreeEditorData* Data = NewObject<UStateTreeEditorData>(Tree);
 	Tree->EditorData = Data;
 	Data->Schema = NewObject<UCombatForgeCharacterSchema>(Data);
-	Data->AddRootState().AddTask<FCombatForgeTaskProcessEvent>();
+	auto& Task = Data->AddRootState().AddTask<FCombatForgeTaskProcessEvent>().GetNode();
+	FCombatForgeBufferedInputEventHandler Handler;
+	Handler.EventTag = CombatForgeTags::CombatForge_Event_GuardStarted;
+	const auto* Handlers = CastFieldChecked<FArrayProperty>(Task.StaticStruct()->FindPropertyByName(TEXT("EventHandlers")));
+	Handlers->ContainerPtrToValuePtr<TArray<FInstancedStruct>>(&Task)->Add(FInstancedStruct::Make(Handler));
 	FStateTreeCompilerLog Log;
 	FStateTreeCompiler Compiler(Log);
 	if (!TestTrue(TEXT("Player StateTree compiles"), Compiler.Compile(Tree)))
@@ -99,9 +104,6 @@ bool FCombatForgeStateTreeInputTest::RunTest(const FString& Parameters)
 	}
 
 	UCombatForgeCharacterState* State = Player->GetSharedCharacterState();
-	FCombatForgeBufferedInputEventHandler Handler;
-	Handler.EventTag = CombatForgeTags::CombatForge_Event_GuardStarted;
-	State->EventHandlerQueue.RegisterEventHandler(Handler);
 	UInputAction* Action = NewObject<UInputAction>();
 	Input->SetInputActionBinding(Action, Handler.EventTag);
 	Input->TriggerInputAction(Action);
@@ -123,7 +125,12 @@ bool FCombatForgeStateTreeInputTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Duplicate delivery cannot enqueue it twice"), State->InputBuffer.IsEmpty());
 		TestEqual(TEXT("The earlier press remains pending"), Input->GetPendingEvents().Num(), 1);
 	}
-	State->EventHandlerQueue.UnregisterEventHandler(Handler);
+	Component->StopLogic(TEXT("Leave input state"));
+	const FStateTreeSharedEvent Event(Handler.EventTag, {}, NAME_None);
+	bool bConsumed = false;
+	TestFalse(TEXT("Exit unregisters the task handler"), State->EventHandlerQueue.ProcessEvent(Player, Event, bConsumed));
+	Component->StartLogic();
+	TestTrue(TEXT("Re-entry registers the handler again"), State->EventHandlerQueue.ProcessEvent(Player, Event, bConsumed) && bConsumed);
 	return true;
 }
 

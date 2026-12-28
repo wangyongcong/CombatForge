@@ -7,68 +7,36 @@
 #include "StateTree/CombatForgeEventHandler.h"
 #include "StateTreeExecutionContext.h"
 
-namespace
+FDelegateHandle FCombatForgeEventHandlerQueue::RegisterEventHandler(FConstStructView HandlerData)
 {
-	int32 FindInsertionIndex(const TArray<const FCombatForgeEventHandler*>& Handlers, const FCombatForgeEventHandler& Handler)
+	const FCombatForgeEventHandler* Handler = HandlerData.GetPtr<FCombatForgeEventHandler>();
+	if (!ensureMsgf(Handler, TEXT("CombatForge event handler has no valid type.")) || !Handler->EventTag.IsValid())
 	{
-		for (int32 Index = 0; Index < Handlers.Num(); ++Index)
-		{
-			const FCombatForgeEventHandler* ExistingHandler = Handlers[Index];
-			if (ExistingHandler == nullptr)
-			{
-				return Index;
-			}
-
-			if (Handler.Priority > ExistingHandler->Priority)
-			{
-				return Index;
-			}
-		}
-
-		return INDEX_NONE;
+		return {};
 	}
+
+	const FDelegateHandle Handle(FDelegateHandle::GenerateNewHandle);
+	FHandlerList& List = HandlersByEvent.FindOrAdd(Handler->EventTag);
+	const int32 Index = Handler->Priority == 0 ? INDEX_NONE : List.IndexOfByPredicate([this, Handler](FDelegateHandle Existing)
+	{
+		return Handler->Priority > Handlers.FindChecked(Existing).Get<FCombatForgeEventHandler>().Priority;
+	});
+	Handlers.Add(Handle, FConstSharedStruct::Make(HandlerData.GetScriptStruct(), HandlerData.GetMemory()));
+	List.Insert(Handle, Index == INDEX_NONE ? List.Num() : Index);
+	return Handle;
 }
 
-void FCombatForgeEventHandlerQueue::RegisterEventHandler(const FCombatForgeEventHandler& Handler)
+void FCombatForgeEventHandlerQueue::UnregisterEventHandler(FDelegateHandle Handle)
 {
-	if (!Handler.EventTag.IsValid())
+	FConstSharedStruct Removed;
+	if (Handlers.RemoveAndCopyValue(Handle, Removed))
 	{
-		return;
-	}
-
-	TArray<const FCombatForgeEventHandler*>& Handlers = HandlersByEvent.FindOrAdd(Handler.EventTag);
-	if (Handler.Priority == 0)
-	{
-		Handlers.Add(&Handler);
-	}
-	else
-	{
-		const int32 InsertionIndex = FindInsertionIndex(Handlers, Handler);
-		if (InsertionIndex == INDEX_NONE)
+		const FGameplayTag Tag = Removed.Get<FCombatForgeEventHandler>().EventTag;
+		FHandlerList& List = HandlersByEvent.FindChecked(Tag);
+		List.RemoveSingle(Handle);
+		if (List.IsEmpty())
 		{
-			Handlers.Add(&Handler);
-		}
-		else
-		{
-			Handlers.Insert(&Handler, InsertionIndex);
-		}
-	}
-}
-
-void FCombatForgeEventHandlerQueue::UnregisterEventHandler(const FCombatForgeEventHandler& Handler)
-{
-	if (!Handler.EventTag.IsValid())
-	{
-		return;
-	}
-
-	if (TArray<const FCombatForgeEventHandler*>* Handlers = HandlersByEvent.Find(Handler.EventTag))
-	{
-		Handlers->RemoveSingle(&Handler);
-
-		if (Handlers->IsEmpty())
-		{
-			HandlersByEvent.Remove(Handler.EventTag);
+			HandlersByEvent.Remove(Tag);
 		}
 	}
 }
@@ -76,33 +44,41 @@ void FCombatForgeEventHandlerQueue::UnregisterEventHandler(const FCombatForgeEve
 void FCombatForgeEventHandlerQueue::Reset()
 {
 	HandlersByEvent.Reset();
+	Handlers.Reset();
 }
 
 bool FCombatForgeEventHandlerQueue::ProcessEvent(ACombatForgeCharacter* Character, const FStateTreeSharedEvent& Event, bool& bConsumeEvent) const
 {
-	const TArray<const FCombatForgeEventHandler*>* Handlers = HandlersByEvent.Find(Event->Tag);
-	if (Handlers == nullptr)
+	const FHandlerList* List = HandlersByEvent.Find(Event->Tag);
+	if (!List)
 	{
 		return false;
 	}
 
+	// Callbacks can change the queue. Freeze the order and pin only the handler being called.
+	const FHandlerList Snapshot = *List;
 	bool bHandled = false;
 	bConsumeEvent = false;
-	for (const FCombatForgeEventHandler* RegisteredHandler : *Handlers)
+	for (FDelegateHandle Handle : Snapshot)
 	{
-		if (!RegisteredHandler->OnProcessEvent(Character, Event))
+		const FConstSharedStruct* Entry = Handlers.Find(Handle);
+		if (!Entry)
 		{
 			continue;
 		}
 
-		bHandled = true;
-		if (RegisteredHandler->bConsumeEvent)
+		const FConstSharedStruct Pinned = *Entry;
+		const FCombatForgeEventHandler& Handler = Pinned.Get<FCombatForgeEventHandler>();
+		if (Handler.OnProcessEvent(Character, Event))
 		{
-			bConsumeEvent = true;
-			return true;
+			bHandled = true;
+			if (Handler.bConsumeEvent)
+			{
+				bConsumeEvent = true;
+				break;
+			}
 		}
 	}
-
 	return bHandled;
 }
 
