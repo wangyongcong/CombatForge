@@ -2,7 +2,6 @@
 
 #include "StateTreeTask/CombatForgeTaskFall.h"
 
-#include "AbilitySystemComponent.h"
 #include "CombatForge.h"
 #include "Framework/CombatForgeCharacter.h"
 #include "Framework/CombatForgeCharacterState.h"
@@ -72,19 +71,6 @@ EStateTreeRunStatus FCombatForgeTaskFall::Tick(FStateTreeExecutionContext& Conte
 	{
 		const FVector MovementInput(CharacterState->MovementInput.X, CharacterState->MovementInput.Y, 0.0f);
 		Character->AddMovementInput(MovementInput, 1.0f);
-	}
-
-	if (CharacterState->DeferredFallAbilityTag.IsValid() && CharacterState->bIsInAir)
-	{
-		FGameplayTagContainer AbilityTags;
-		AbilityTags.AddTag(CharacterState->DeferredFallAbilityTag);
-		CharacterState->DeferredFallAbilityTag = FGameplayTag();
-
-		UAbilitySystemComponent* AbilitySystemComponent = Character->GetAbilitySystemComponent();
-		if (AbilitySystemComponent != nullptr && AbilitySystemComponent->TryActivateAbilitiesByTag(AbilityTags))
-		{
-			CharacterState->InputBuffer.Empty();
-		}
 	}
 
 	return EStateTreeRunStatus::Running;

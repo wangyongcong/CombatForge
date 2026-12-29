@@ -4,7 +4,7 @@ title: CombatForge Gameplay Framework
 domain: combat
 status: baseline
 owner: gameplay-engineering
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 summary: Ownership and runtime flow for the UE 5.9 port of Shawarma's reusable player and AI combat systems.
 ---
 
@@ -34,7 +34,7 @@ Each handler registration owns an immutable copy of the authored struct and retu
 
 For example, a roll press emits `CombatForge.Event.Roll`. An eligible state can map the event to a granted roll ability. If GAS accepts activation, Resolve Input Ability consumes the press and requests the configured transition. Ability lifecycle events let the tree advance. Movement and shared state provide the animation facts.
 
-Pending input and accepted combo input have distinct lifetimes. Shawarma's buffered handler accepts a tag during the input window and places it in the shared character's FIFO. During the transition window, Attack drains accepted tags until a mapped chain ability starts or the queue empties. An ability handler can also defer activation until Fall. Reworking these rules and retrying early commands are deferred until baseline verification.
+Pending input and accepted combo input have distinct lifetimes. Shawarma's buffered handler accepts a tag during the input window and places it in the shared character's FIFO. During the transition window, Attack drains accepted tags until a mapped chain ability starts or the queue empties. Event Ability requests activation immediately and clears the combo queue on success. Entering Fall does not retry earlier commands or activate abilities.
 
 ## Target sensing
 

@@ -683,14 +683,6 @@ void ACombatForgeCharacter::UpdateCharacterState(float DeltaSeconds)
 		else if (SharedCharacterState->Velocity.Z < 0.0f)
 			SendEvent(CombatForgeTags::CombatForge_Event_Fall);
 	}
-
-	// A deferred ability only survives the transition from jump to fall.
-	if (SharedCharacterState->DeferredFallAbilityTag.IsValid()
-		&& !SharedCharacterState->HasStateTag(CombatForgeTags::CombatForge_State_Jump)
-		&& !SharedCharacterState->HasStateTag(CombatForgeTags::CombatForge_State_Fall))
-	{
-		SharedCharacterState->DeferredFallAbilityTag = FGameplayTag();
-	}
 }
 
 void ACombatForgeCharacter::GrantAbilitySet(const UCombatForgeAbilitySet* AbilitySet)

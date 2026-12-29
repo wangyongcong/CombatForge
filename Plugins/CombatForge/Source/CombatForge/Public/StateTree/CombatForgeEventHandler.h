@@ -51,13 +51,6 @@ struct COMBATFORGE_API FCombatForgeAbilityEventHandler : public FCombatForgeEven
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event")
 	ECombatForgeAbilityEventBehavior Behavior = ECombatForgeAbilityEventBehavior::Activate;
 
-	/**
-	 * Stores the ability instead of activating it. The fall task activates it once the character starts falling.
-	 * A later deferred input replaces the stored one.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event", meta = (EditCondition = "Behavior == ECombatForgeAbilityEventBehavior::Activate"))
-	bool bDeferUntilFall = false;
-
 	virtual bool OnProcessEvent(ACombatForgeCharacter* Character, const FStateTreeSharedEvent& Event) const override;
 };
 

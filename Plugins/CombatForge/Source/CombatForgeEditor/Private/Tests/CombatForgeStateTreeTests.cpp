@@ -36,12 +36,14 @@
 #include "StateTreeTask/CombatForgeTaskConfigureState.h"
 #include "StateTreeTask/CombatForgeTaskCrouch.h"
 #include "StateTreeTask/CombatForgeTaskFaceTarget.h"
+#include "StateTreeTask/CombatForgeTaskFall.h"
 #include "StateTreeTask/CombatForgeTaskJump.h"
 #include "StateTreeTask/CombatForgeTaskLook.h"
 #include "StateTreeTask/CombatForgeTaskPlayMontage.h"
 #include "StateTreeTask/CombatForgeTaskTraceTarget.h"
 #include "StateTreeTask/CombatForgeTaskProcessEvent.h"
 #include "Tests/AutomationCommon.h"
+#include "Tests/CombatForgeSpawnerTestTypes.h"
 #include "UObject/UnrealType.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -755,6 +757,48 @@ bool FCombatForgeGroundMovementTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Controller loss clears held axes"), !State.bHasMovementInput && !State.bHasLookInput && !State.bIsMoving);
 	TestTrue(TEXT("Controller loss clears holds"), !State.bWantsCrouch && State.RequestedGait == ECombatForgeGait::Run);
 	TestTrue(TEXT("Axes never become pending commands"), Input->GetPendingEvents().IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatForgeFallAbilityTest, "CombatForge.StateTree.FallAbility",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeFallAbilityTest::RunTest(const FString& Parameters)
+{
+	using namespace CombatForgeTags;
+	FPlayerTreeFixture Fixture;
+	if (!Fixture.Initialize())
+	{
+		return false;
+	}
+	auto* Player = Fixture.Player;
+	auto* State = Player->GetSharedCharacterState();
+	FCombatForgeAbilityEventHandler Handler;
+	Handler.EventTag = CombatForge_Event_Roll;
+	Handler.AbilityTag = CombatForge_Event_SpecialAttack;
+	const FDelegateHandle Registration = State->EventHandlerQueue.RegisterEventHandler(FConstStructView::Make(Handler));
+	const FStateTreeSharedEvent Event(Handler.EventTag, {}, NAME_None);
+	State->InputBuffer.Enqueue(CombatForge_Event_Jump);
+	bool bConsumed = false;
+	TestFalse(TEXT("Ungranted ability is rejected"), State->EventHandlerQueue.ProcessEvent(Player, Event, bConsumed));
+	TestFalse(TEXT("Rejected event is not consumed"), bConsumed);
+
+	auto* ASC = Player->GetAbilitySystemComponent();
+	const auto Handle = ASC->GiveAbility(FGameplayAbilitySpec(UCombatForgeTestSummonAbility::StaticClass()));
+	auto* Ability = CastChecked<UCombatForgeTestSummonAbility>(ASC->FindAbilitySpecFromHandle(Handle)->GetPrimaryInstance());
+	Ability->Configure();
+	if (!TestTrue(TEXT("Fall starts"), Fixture.Start([](UStateTreeState& Root) { Root.AddTask<FCombatForgeTaskFall>(); })))
+	{
+		return false;
+	}
+	Fixture.World.TickTestWorld(1.0f / 60.0f);
+	TestTrue(TEXT("Player is airborne"), State->bIsInAir);
+	TestFalse(TEXT("Fall does not retry the rejected request"), Ability->IsActive());
+	TestFalse(TEXT("Fall preserves combo input"), State->InputBuffer.IsEmpty());
+	TestTrue(TEXT("New event is consumed"), State->EventHandlerQueue.ProcessEvent(Player, Event, bConsumed) && bConsumed);
+	TestTrue(TEXT("Activation is immediate"), Ability->IsActive());
+	TestTrue(TEXT("Successful activation clears combo input"), State->InputBuffer.IsEmpty());
+	State->EventHandlerQueue.UnregisterEventHandler(Registration);
 	return true;
 }
 

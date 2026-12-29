@@ -45,21 +45,13 @@ bool FCombatForgeAbilityEventHandler::OnProcessEvent(ACombatForgeCharacter* Char
 		return true;
 	}
 
-	UCombatForgeCharacterState* CharacterState = Character->GetSharedCharacterState();
-	if (bDeferUntilFall)
-	{
-		CharacterState->DeferredFallAbilityTag = AbilityTag;
-		return true;
-	}
-
 	if (!AbilitySystemComponent->TryActivateAbilitiesByTag(AbilityTags))
 	{
 		return false;
 	}
 
 	// Input recorded during the previous combo must not chain into a newly started one.
-	CharacterState->InputBuffer.Empty();
-	CharacterState->DeferredFallAbilityTag = FGameplayTag();
+	Character->GetSharedCharacterState()->InputBuffer.Empty();
 	return true;
 }
 

@@ -398,10 +398,6 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Transient, Category = "State")
 	FGameplayTag EquippedWeapon;
 
-	/** Ability requested while rising in a jump. Activated by the fall task, dropped when the jump is interrupted. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "State")
-	FGameplayTag DeferredFallAbilityTag;
-
 	/** Writable from Blueprint so a hit can pull an enemy's focus; TraceTarget still re-validates it every tick. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Transient, Category = "State")
 	TObjectPtr<AActor> LockedOnTarget = nullptr;
