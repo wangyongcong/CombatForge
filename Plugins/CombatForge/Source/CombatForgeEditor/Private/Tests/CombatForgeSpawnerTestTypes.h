@@ -19,6 +19,9 @@ public:
 		Index = SummonIndex;
 	}
 
+	virtual void OnSummonEnded_Implementation() override { bEnded = true; }
+
+	bool bEnded = false;
 	int32 Index = INDEX_NONE;
 };
 
@@ -60,6 +63,8 @@ public:
 	{
 		SetAssetTags(FGameplayTagContainer(CombatForgeTags::CombatForge_Event_SpecialAttack));
 	}
+
+	void UseEndCallback() { EndAction = ECombatForgeSummonEndAction::None; }
 
 	void Configure()
 	{

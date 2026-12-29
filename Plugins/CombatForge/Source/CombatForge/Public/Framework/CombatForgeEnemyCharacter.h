@@ -39,6 +39,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CombatForge|AI")
 	USplineComponent* GetPatrolSplineComponent() const;
 
-	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Transient, Category = "AI")
+	/** Patrol route assigned to this enemy in the level. */
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "AI")
 	TObjectPtr<AActor> PatrolPathActor;
 };

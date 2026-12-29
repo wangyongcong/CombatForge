@@ -292,35 +292,27 @@ void UCombatForgeSummonAbility::ApplySummonEndAction()
 	}
 
 	bEndActionApplied = true;
-	if (EndAction == ECombatForgeSummonEndAction::Destroy)
+	for (const TWeakObjectPtr<AActor>& Entry : SpawnedSummons)
 	{
-		for (TObjectPtr<AActor>& SpawnedSummon : SpawnedSummons)
+		AActor* SpawnedSummon = Entry.Get();
+		if (!SpawnedSummon)
 		{
-			if (SpawnedSummon != nullptr)
-			{
-				SpawnedSummon->Destroy();
-			}
+			continue;
 		}
-	}
-	else if (EndAction == ECombatForgeSummonEndAction::SendStateTreeEvent && EndStateTreeEventTag.IsValid())
-	{
-		const FName EventOrigin = GetClass()->GetFName();
-		for (TObjectPtr<AActor>& SpawnedSummon : SpawnedSummons)
+		if (EndAction == ECombatForgeSummonEndAction::Destroy)
+		{
+			SpawnedSummon->Destroy();
+		}
+		else if (EndAction == ECombatForgeSummonEndAction::SendStateTreeEvent && EndStateTreeEventTag.IsValid())
 		{
 			if (ACombatForgeCharacter* SummonedCharacter = Cast<ACombatForgeCharacter>(SpawnedSummon))
 			{
-				SummonedCharacter->SendEvent(EndStateTreeEventTag, FConstStructView(), EventOrigin);
+				SummonedCharacter->SendEvent(EndStateTreeEventTag, FConstStructView(), GetClass()->GetFName());
 			}
 		}
-	}
-	else
-	{
-		for (TObjectPtr<AActor>& SpawnedSummon : SpawnedSummons)
+		else if (SpawnedSummon->GetClass()->ImplementsInterface(UCombatForgeSummonedEntityInterface::StaticClass()))
 		{
-			if (SpawnedSummon != nullptr && SpawnedSummon->GetClass()->ImplementsInterface(UCombatForgeSummonedEntityInterface::StaticClass()))
-			{
-				ICombatForgeSummonedEntityInterface::Execute_OnSummonEnded(SpawnedSummon);
-			}
+			ICombatForgeSummonedEntityInterface::Execute_OnSummonEnded(SpawnedSummon);
 		}
 	}
 }

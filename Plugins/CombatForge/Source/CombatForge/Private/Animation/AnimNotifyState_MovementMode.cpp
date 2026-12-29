@@ -16,7 +16,10 @@ void UAnimNotifyState_MovementMode::NotifyBegin(USkeletalMeshComponent* MeshComp
 		if (ACharacter* Character = Cast<ACharacter>(MeshComp->GetOwner()))
 		{
 			UCharacterMovementComponent* MovementComponent = Character->GetCharacterMovement();
-			MovementComponent->SetMovementMode(MovementMode);
+			if (MovementComponent)
+			{
+				MovementComponent->SetMovementMode(MovementMode);
+			}
 		}
 	}
 }
@@ -31,7 +34,10 @@ void UAnimNotifyState_MovementMode::NotifyEnd(USkeletalMeshComponent* MeshComp, 
 		if (ACharacter* Character = Cast<ACharacter>(MeshComp->GetOwner()))
 		{
 			UCharacterMovementComponent* MovementComponent = Character->GetCharacterMovement();
-			MovementComponent->SetMovementMode(MovementModeEnd);
+			if (MovementComponent && MovementComponent->MovementMode == MovementMode)
+			{
+				MovementComponent->SetMovementMode(MovementModeEnd);
+			}
 		}
 	}
 }

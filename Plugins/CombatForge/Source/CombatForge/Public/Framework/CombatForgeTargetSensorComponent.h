@@ -53,7 +53,7 @@ private:
 	bool IsTargetableCandidate(const AActor* Candidate, const AActor* SourceActor) const;
 
 	UPROPERTY(Transient)
-	TSet<TWeakObjectPtr<AActor>> Candidates;
+	TArray<TWeakObjectPtr<AActor>> Candidates;
 
 	uint8 bSensorEnabled : 1 = false;
 };

@@ -4,6 +4,8 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
+#include "Animation/AnimNotifies/AnimNotify.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameplayEffect.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(AnimNotifyState_ApplyEffect)
@@ -37,7 +39,13 @@ void UAnimNotifyState_ApplyEffect::NotifyBegin(USkeletalMeshComponent* MeshComp,
 
     if (UAbilitySystemComponent* AbilitySystem = GetOwnerAbilitySystem(MeshComp))
     {
-        AbilitySystem->BP_ApplyGameplayEffectToSelf(EffectClass, 1.0f, AbilitySystem->MakeEffectContext());
+        const FActiveGameplayEffectHandle Handle = AbilitySystem->BP_ApplyGameplayEffectToSelf(
+            EffectClass, 1.0f, AbilitySystem->MakeEffectContext());
+        if (Handle.IsValid())
+        {
+            Windows.RemoveAllSwap([](const FWindow& Window) { return !Window.Mesh.IsValid(); }, EAllowShrinking::No);
+            Windows.Add({MeshComp, EventReference.GetNotifyInstanceID(), Handle});
+        }
     }
 }
 
@@ -46,15 +54,35 @@ void UAnimNotifyState_ApplyEffect::NotifyEnd(USkeletalMeshComponent* MeshComp, U
 {
     Super::NotifyEnd(MeshComp, Animation, EventReference);
 
-    if (EffectClass == nullptr)
+    const int32 Index = Windows.IndexOfByPredicate([&](const FWindow& Window)
     {
-        return;
+        return Window.Mesh == MeshComp && Window.InstanceID == EventReference.GetNotifyInstanceID();
+    });
+    if (Index != INDEX_NONE)
+    {
+        const FActiveGameplayEffectHandle Handle = Windows[Index].Handle;
+        Windows.RemoveAtSwap(Index, 1, EAllowShrinking::No);
+        if (UAbilitySystemComponent* AbilitySystem = Handle.GetOwningAbilitySystemComponent())
+        {
+            AbilitySystem->RemoveActiveGameplayEffect(Handle, 1);
+        }
     }
+}
 
-    if (UAbilitySystemComponent* AbilitySystem = GetOwnerAbilitySystem(MeshComp))
-    {
-        AbilitySystem->RemoveActiveGameplayEffectBySourceEffect(EffectClass, AbilitySystem, 1);
-    }
+// Branching points bypass the queued notify instance ID assignment.
+void UAnimNotifyState_ApplyEffect::BranchingPointNotifyBegin(FBranchingPointNotifyPayload& Payload)
+{
+    FAnimNotifyEventReference Reference;
+    Reference.SetNotifyInstanceID(Payload.MontageInstanceID);
+    NotifyBegin(Payload.SkelMeshComponent, Payload.SequenceAsset,
+        Payload.NotifyEvent ? Payload.NotifyEvent->GetDuration() : 0.f, Reference);
+}
+
+void UAnimNotifyState_ApplyEffect::BranchingPointNotifyEnd(FBranchingPointNotifyPayload& Payload)
+{
+    FAnimNotifyEventReference Reference;
+    Reference.SetNotifyInstanceID(Payload.MontageInstanceID);
+    NotifyEnd(Payload.SkelMeshComponent, Payload.SequenceAsset, Reference);
 }
 
 FString UAnimNotifyState_ApplyEffect::GetNotifyName_Implementation() const

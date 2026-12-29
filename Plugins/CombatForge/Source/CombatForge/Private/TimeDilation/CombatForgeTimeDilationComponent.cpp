@@ -5,6 +5,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/WorldSettings.h"
+#include "TimeDilation/CombatForgeTimeDilationSubsystem.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -20,7 +22,7 @@ void UCombatForgeTimeDilationComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
-	SetComponentTickEnabled(false);
+	UpdateTickEnabled();
 }
 
 void UCombatForgeTimeDilationComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -43,14 +45,10 @@ void UCombatForgeTimeDilationComponent::TickComponent(float DeltaTime, ELevelTic
 		return;
 	}
 
-	const double CurrentRealTimeSeconds = World->GetRealTimeSeconds();
-	if (bActorTimeDilationActive && CurrentRealTimeSeconds >= EndRealTimeSeconds)
+	const double Now = World->GetAudioTimeSeconds();
+	if (bActorTimeDilationActive || bVisualHitStopFreezeActive)
 	{
-		ClearActorTimeDilation();
-	}
-	if (bVisualHitStopFreezeActive && CurrentRealTimeSeconds >= VisualFreezeEndRealTimeSeconds)
-	{
-		ClearVisualHitStopFreeze();
+		RefreshTimeDilation();
 	}
 
 	if (!bVisualHitStopShakeActive)
@@ -59,20 +57,19 @@ void UCombatForgeTimeDilationComponent::TickComponent(float DeltaTime, ELevelTic
 	}
 
 	RemoveAppliedVisualShakeOffset();
-	if (CurrentRealTimeSeconds >= VisualShakeEndRealTimeSeconds || VisualShakeMesh == nullptr)
+	if (Now >= VisualShakeEndTime || VisualShakeMesh == nullptr)
 	{
 		ClearVisualHitStopShake();
 		return;
 	}
 
-	const double ShakeDuration = VisualShakeEndRealTimeSeconds - VisualShakeStartRealTimeSeconds;
+	const double ShakeDuration = VisualShakeEndTime - VisualShakeStartTime;
 	const float NormalizedTime = ShakeDuration > UE_DOUBLE_SMALL_NUMBER
-		? static_cast<float>((CurrentRealTimeSeconds - VisualShakeStartRealTimeSeconds) / ShakeDuration)
+		? static_cast<float>((Now - VisualShakeStartTime) / ShakeDuration)
 		: 1.0f;
 	const float DecayedAmplitude = VisualShakeAmplitude
 		* (1.0f - FMath::Clamp(NormalizedTime, 0.0f, 1.0f));
-	const float ElapsedTime = static_cast<float>(
-		CurrentRealTimeSeconds - VisualShakeStartRealTimeSeconds);
+	const float ElapsedTime = static_cast<float>(Now - VisualShakeStartTime);
 	const float Phase = ElapsedTime * VisualShakeFrequency * UE_TWO_PI + 0.5f;
 
 	ACharacter* Character = Cast<ACharacter>(GetOwner());
@@ -94,79 +91,70 @@ void UCombatForgeTimeDilationComponent::TickComponent(float DeltaTime, ELevelTic
 		VisualShakeMesh->GetRelativeLocation() + AppliedVisualShakeOffset);
 }
 
-void UCombatForgeTimeDilationComponent::RequestActorTimeDilation(const FCombatForgeTimeDilationRequest& Request)
+int64 UCombatForgeTimeDilationComponent::RequestActorTimeDilation(const FCombatForgeTimeDilationRequest& Request)
 {
-	AActor* Owner = GetOwner();
-	const UWorld* World = GetWorld();
-	if (Owner == nullptr || World == nullptr || Request.Duration <= 0.0f)
+	if (Request.Duration <= 0.f)
 	{
-		return;
+		return 0;
 	}
 
-	const float RequestedTimeScale = FMath::Clamp(Request.TimeScale, 0.001f, 1.0f);
-	bool bReplaceEndTime = false;
-	if (!bActorTimeDilationActive)
-	{
-		OriginalCustomTimeDilation = bVisualHitStopFreezeActive
-			? VisualFreezeRestoreTimeDilation
-			: Owner->CustomTimeDilation;
-		ActivePriority = Request.Priority;
-		ActiveTimeScale = RequestedTimeScale;
-		if (!bVisualHitStopFreezeActive)
-		{
-			Owner->CustomTimeDilation = RequestedTimeScale;
-		}
-		bActorTimeDilationActive = true;
-		SetComponentTickEnabled(true);
-		bReplaceEndTime = true;
-	}
-	else if (Request.Priority > ActivePriority)
-	{
-		ActivePriority = Request.Priority;
-		ActiveTimeScale = RequestedTimeScale;
-		if (!bVisualHitStopFreezeActive)
-		{
-			Owner->CustomTimeDilation = RequestedTimeScale;
-		}
-		bReplaceEndTime = true;
-	}
-	else if (Request.Priority == ActivePriority && RequestedTimeScale < ActiveTimeScale)
-	{
-		ActiveTimeScale = RequestedTimeScale;
-		if (!bVisualHitStopFreezeActive)
-		{
-			Owner->CustomTimeDilation = RequestedTimeScale;
-		}
-	}
+	const int64 Handle = Requests.Add(Request, GetWorld()->GetAudioTimeSeconds());
+	RefreshTimeDilation();
+	return Handle;
+}
 
-	if (Request.Priority >= ActivePriority)
-	{
-		const double RequestedEndTime = World->GetRealTimeSeconds() + Request.Duration;
-		EndRealTimeSeconds = bReplaceEndTime
-			? RequestedEndTime
-			: FMath::Max(EndRealTimeSeconds, RequestedEndTime);
-	}
+void UCombatForgeTimeDilationComponent::CancelActorTimeDilation(int64 Handle)
+{
+	Requests.Remove(Handle);
+	RefreshTimeDilation();
 }
 
 void UCombatForgeTimeDilationComponent::ClearActorTimeDilation()
 {
-	AActor* Owner = GetOwner();
-	if (Owner != nullptr && bActorTimeDilationActive && !bVisualHitStopFreezeActive)
+	Requests.Reset();
+	if (bActorTimeDilationActive)
 	{
-		Owner->CustomTimeDilation = OriginalCustomTimeDilation;
+		RefreshTimeDilation();
 	}
-	else if (bActorTimeDilationActive && bVisualHitStopFreezeActive)
+}
+
+void UCombatForgeTimeDilationComponent::RefreshTimeDilation()
+{
+	UWorld* World = GetWorld();
+	const double Now = World->GetAudioTimeSeconds();
+	const bool bWasActive = bActorTimeDilationActive || bVisualHitStopFreezeActive;
+	bActorTimeDilationActive = Requests.Resolve(Now, ActiveTimeScale, ActivePriority);
+	bVisualHitStopFreezeActive = VisualFreezeEndTime > Now;
+	const bool bActive = bActorTimeDilationActive || bVisualHitStopFreezeActive;
+	if (bActive != bWasActive)
 	{
-		// The underlying slowdown ended while the visual freeze still owns the
-		// actor. Once the freeze ends it must restore the pre-slowdown value.
-		VisualFreezeRestoreTimeDilation = OriginalCustomTimeDilation;
+		auto* Subsystem = World->GetSubsystem<UCombatForgeTimeDilationSubsystem>();
+		if (bActive)
+		{
+			OriginalCustomTimeDilation = GetOwner()->CustomTimeDilation;
+			if (Subsystem)
+			{
+				Subsystem->OnGlobalScaleChanged.AddUObject(this, &ThisClass::RefreshTimeDilation);
+			}
+		}
+		else
+		{
+			if (Subsystem)
+			{
+				Subsystem->OnGlobalScaleChanged.RemoveAll(this);
+			}
+			GetOwner()->CustomTimeDilation = OriginalCustomTimeDilation;
+		}
+		UpdateTickEnabled();
 	}
 
-	bActorTimeDilationActive = false;
-	ActiveTimeScale = 1.0f;
-	ActivePriority = 0;
-	EndRealTimeSeconds = 0.0;
-	UpdateTickEnabled();
+	if (bActive)
+	{
+		constexpr float Floor = FCombatForgeTimeDilationStack::MinScale;
+		const float Global = World->GetWorldSettings()->GetEffectiveTimeDilation();
+		const float Desired = bVisualHitStopFreezeActive ? Floor : ActiveTimeScale;
+		GetOwner()->CustomTimeDilation = FMath::Max(Desired, Floor / FMath::Max(Global, Floor));
+	}
 }
 
 void UCombatForgeTimeDilationComponent::RequestVisualHitStopShake(const float Amplitude,
@@ -186,8 +174,8 @@ void UCombatForgeTimeDilationComponent::RequestVisualHitStopShake(const float Am
 	VisualShakeAmplitude = Amplitude;
 	VisualShakeFrequency = Frequency;
 	VisualShakePriority = Priority;
-	VisualShakeStartRealTimeSeconds = World->GetRealTimeSeconds();
-	VisualShakeEndRealTimeSeconds = VisualShakeStartRealTimeSeconds + Duration;
+	VisualShakeStartTime = World->GetAudioTimeSeconds();
+	VisualShakeEndTime = VisualShakeStartTime + Duration;
 	bVisualHitStopShakeActive = true;
 	UpdateTickEnabled();
 }
@@ -196,8 +184,8 @@ void UCombatForgeTimeDilationComponent::ClearVisualHitStopShake()
 {
 	RemoveAppliedVisualShakeOffset();
 	bVisualHitStopShakeActive = false;
-	VisualShakeStartRealTimeSeconds = 0.0;
-	VisualShakeEndRealTimeSeconds = 0.0;
+	VisualShakeStartTime = 0.0;
+	VisualShakeEndTime = 0.0;
 	VisualShakeAmplitude = 0.0f;
 	VisualShakeFrequency = 0.0f;
 	VisualShakePriority = 0;
@@ -208,43 +196,23 @@ void UCombatForgeTimeDilationComponent::ClearVisualHitStopShake()
 void UCombatForgeTimeDilationComponent::RequestVisualHitStopFreeze(const float Duration,
 	const int32 Priority)
 {
-	AActor* Owner = GetOwner();
-	UWorld* World = GetWorld();
-	if (Owner == nullptr || World == nullptr || Duration <= 0.0f
-		|| (bVisualHitStopFreezeActive && Priority < VisualFreezePriority))
+	if (Duration <= 0.f || (bVisualHitStopFreezeActive && Priority < VisualFreezePriority))
 	{
 		return;
 	}
 
-	if (!bVisualHitStopFreezeActive)
-	{
-		VisualFreezeRestoreTimeDilation = bActorTimeDilationActive
-			? ActiveTimeScale
-			: Owner->CustomTimeDilation;
-	}
-
 	VisualFreezePriority = Priority;
-	VisualFreezeEndRealTimeSeconds = World->GetRealTimeSeconds() + Duration;
-	bVisualHitStopFreezeActive = true;
-	Owner->CustomTimeDilation = 0.001f;
-	UpdateTickEnabled();
+	VisualFreezeEndTime = FMath::Max(VisualFreezeEndTime, GetWorld()->GetAudioTimeSeconds() + Duration);
+	RefreshTimeDilation();
 }
 
 void UCombatForgeTimeDilationComponent::ClearVisualHitStopFreeze()
 {
-	AActor* Owner = GetOwner();
-	if (Owner != nullptr && bVisualHitStopFreezeActive)
+	VisualFreezeEndTime = 0.0;
+	if (bVisualHitStopFreezeActive)
 	{
-		Owner->CustomTimeDilation = bActorTimeDilationActive
-			? ActiveTimeScale
-			: VisualFreezeRestoreTimeDilation;
+		RefreshTimeDilation();
 	}
-
-	bVisualHitStopFreezeActive = false;
-	VisualFreezeEndRealTimeSeconds = 0.0;
-	VisualFreezeRestoreTimeDilation = 1.0f;
-	VisualFreezePriority = 0;
-	UpdateTickEnabled();
 }
 
 void UCombatForgeTimeDilationComponent::RemoveAppliedVisualShakeOffset()

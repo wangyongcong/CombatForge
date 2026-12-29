@@ -100,7 +100,7 @@ private:
 	TObjectPtr<UAnimMontage> ActiveSummonMontage;
 
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<AActor>> SpawnedSummons;
+	TArray<TWeakObjectPtr<AActor>> SpawnedSummons;
 
 	FTimerHandle HoldTimerHandle;
 	bool bSummonPointReached = false;

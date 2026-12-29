@@ -17,13 +17,18 @@ public:
 	virtual void Deinitialize() override;
 
 	UFUNCTION(BlueprintCallable, Category = "CombatForge|Time Dilation")
-	void RequestGlobalTimeDilation(const FCombatForgeTimeDilationRequest& Request);
+	int64 RequestGlobalTimeDilation(const FCombatForgeTimeDilationRequest& Request);
+
+	UFUNCTION(BlueprintCallable, Category = "CombatForge|Time Dilation")
+	void CancelGlobalTimeDilation(int64 Handle);
 
 	UFUNCTION(BlueprintCallable, Category = "CombatForge|Time Dilation")
 	void ClearGlobalTimeDilation();
 
 	UFUNCTION(BlueprintPure, Category = "CombatForge|Time Dilation")
 	bool IsGlobalTimeDilationActive() const { return bGlobalTimeDilationActive; }
+
+	FSimpleMulticastDelegate OnGlobalScaleChanged;
 
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Time Dilation")
@@ -36,6 +41,8 @@ protected:
 	int32 ActivePriority = 0;
 
 private:
-	double EndRealTimeSeconds = 0.0;
+	void RefreshTimeDilation();
+
+	FCombatForgeTimeDilationStack Requests;
 	float OriginalGlobalTimeDilation = 1.0f;
 };

@@ -168,6 +168,18 @@ bool FCombatForgeSummonSpawnerTest::RunTest(const FString& Parameters)
 	World.TickTestWorld(0.15f);
 	TestFalse(TEXT("Hold completion ends the ability"), Ability->IsActive());
 	TestFalse(TEXT("Hold completion applies the end action"), IsValid(NextSummon));
+
+	Ability->UseEndCallback();
+	TestTrue(TEXT("Reactivate with end callback"), ASC->TryActivateAbility(Handle));
+	TActorIterator<ACombatForgeTestSpawn> LastSpawn(World.GetTestWorld());
+	if (!TestTrue(TEXT("Summon available before cancellation"), !!LastSpawn))
+	{
+		return false;
+	}
+	ACombatForgeTestSpawn* Destroyed = *LastSpawn;
+	Destroyed->Destroy();
+	ASC->CancelAbilityHandle(Handle);
+	TestFalse(TEXT("Destroyed summons receive no end callback"), Destroyed->bEnded);
 	return true;
 }
 

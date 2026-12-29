@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "ActiveGameplayEffectHandle.h"
 #include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "AnimNotifyState_ApplyEffect.generated.h"
 
@@ -25,5 +26,17 @@ public:
         float TotalDuration, const FAnimNotifyEventReference& EventReference) override;
     virtual void NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
         const FAnimNotifyEventReference& EventReference) override;
+    virtual void BranchingPointNotifyBegin(FBranchingPointNotifyPayload& Payload) override;
+    virtual void BranchingPointNotifyEnd(FBranchingPointNotifyPayload& Payload) override;
     virtual FString GetNotifyName_Implementation() const override;
+
+private:
+    struct FWindow
+    {
+        TWeakObjectPtr<USkeletalMeshComponent> Mesh;
+        int32 InstanceID;
+        FActiveGameplayEffectHandle Handle;
+    };
+
+    TArray<FWindow, TInlineAllocator<2>> Windows;
 };

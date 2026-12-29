@@ -16,12 +16,15 @@
 #include "EnhancedInputComponent.h"
 #include "Framework/CombatForgeAICharacter.h"
 #include "Framework/CombatForgeAIController.h"
+#include "Framework/CombatForgeEnemyCharacter.h"
 #include "Framework/CombatForgePlayerCharacter.h"
 #include "Framework/CombatForgeTargetSensorComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Input/CombatForgeActionInput.h"
 #include "InputAction.h"
 #include "Misc/AutomationTest.h"
+#include "Serialization/ObjectReader.h"
+#include "Serialization/ObjectWriter.h"
 #include "StateTree.h"
 #include "StateTree/CombatForgeCharacterAISchema.h"
 #include "StateTree/CombatForgeCharacterSchema.h"
@@ -250,6 +253,79 @@ namespace
 			return Component->IsRunning();
 		}
 	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatForgeSensorOverlapTest, "CombatForge.Targeting.ComponentOverlap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeSensorOverlapTest::RunTest(const FString& Parameters)
+{
+	FPlayerTreeFixture Fixture;
+	if (!Fixture.Initialize())
+	{
+		return false;
+	}
+	UWorld* World = Fixture.World.GetTestWorld();
+	auto* Sensor = Fixture.Player->GetTargetSensorComponent();
+	Sensor->SetSphereRadius(1000);
+	Sensor->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Sensor->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+	Sensor->EnableSensor();
+	FActorSpawnParameters Spawn;
+	Spawn.Name = TEXT("TargetZ");
+	auto* Target = World->SpawnActor<ACombatForgeCharacter>(FVector(300, 0, 0), FRotator::ZeroRotator, Spawn);
+	auto* Extra = NewObject<UBoxComponent>(Target);
+	Extra->SetupAttachment(Target->GetRootComponent());
+	Extra->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Extra->SetGenerateOverlapEvents(true);
+	Extra->SetCollisionObjectType(ECC_Pawn);
+	Extra->SetCollisionResponseToAllChannels(ECR_Overlap);
+	Extra->RegisterComponent();
+	Sensor->UpdateOverlaps();
+	Spawn.Name = TEXT("TargetA");
+	auto* Other = World->SpawnActor<ACombatForgeCharacter>(FVector(-300, 0, 0), FRotator::ZeroRotator, Spawn);
+	TArray<AActor*> Candidates;
+	Sensor->GetValidCandidates(Candidates);
+	TestTrue(TEXT("Unique, name-ordered targets"), Candidates.Num() == 2 && Candidates[0] == Other && Candidates[1] == Target);
+	TestTrue(TEXT("Both primitives overlap"), Sensor->IsOverlappingComponent(Extra)
+		&& Sensor->IsOverlappingComponent(Target->GetCapsuleComponent()));
+	Extra->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	TestTrue(TEXT("Capsule remains"), Sensor->IsValidCandidate(Target));
+	Extra->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Sensor->DisableSensor();
+	Sensor->EnableSensor();
+	TestTrue(TEXT("Refresh restores both overlaps"), Sensor->IsOverlappingComponent(Extra)
+		&& Sensor->IsOverlappingComponent(Target->GetCapsuleComponent()));
+	Target->GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	TestTrue(TEXT("Extra component remains after refresh"), Sensor->IsValidCandidate(Target));
+	Extra->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	TestFalse(TEXT("Last exit removes target"), Sensor->IsValidCandidate(Target));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatForgePatrolPathTest, "CombatForge.AI.PatrolPathPersistence",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgePatrolPathTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper World;
+	if (!World.CreateTestWorld(EWorldType::Game))
+	{
+		return false;
+	}
+	auto* Enemy = World.GetTestWorld()->SpawnActor<ACombatForgeEnemyCharacter>();
+	auto* Path = World.GetTestWorld()->SpawnActor<AActor>();
+	Enemy->SetPatrolPathActor(Path);
+	TArray<uint8> Data;
+	FObjectWriter Writer(Data);
+	Writer.SetIsPersistent(true);
+	Enemy->SerializeScriptProperties(Writer);
+	Enemy->SetPatrolPathActor(nullptr);
+	FObjectReader Reader(Data);
+	Reader.SetIsPersistent(true);
+	Enemy->SerializeScriptProperties(Reader);
+	TestEqual(TEXT("Persistent properties restore the patrol path"), Enemy->GetPatrolPathActor(), Path);
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(

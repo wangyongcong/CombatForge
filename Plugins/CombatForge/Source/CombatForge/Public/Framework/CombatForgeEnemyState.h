@@ -136,7 +136,7 @@ public:
 	}
 
 private:
-	uint64 DebugStringFrame;
+	uint64 DebugStringFrame = 0;
 
 	UPROPERTY(Transient)
 	TArray<FString> DebugStrings;

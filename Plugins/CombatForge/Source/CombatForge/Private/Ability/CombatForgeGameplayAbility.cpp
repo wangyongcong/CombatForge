@@ -155,7 +155,11 @@ void UCombatForgeGameplayAbility::EndAbility(const FGameplayAbilitySpecHandle Ha
 {
 	if (ACombatForgeCharacter* Character = ActivationCharacter.Get())
 	{
-		OnAbilityEnding(Character, bWasCancelled);
+		if (bStarted)
+		{
+			bStarted = false;
+			OnAbilityEnding(Character, bWasCancelled);
+		}
 		CleanupAbilityState(Character, bWasCancelled);
 	}
 
@@ -180,6 +184,11 @@ void UCombatForgeGameplayAbility::TryBeginAbility(const FGameplayAbilitySpecHand
 		return;
 	}
 
+	if (!IsActive())
+	{
+		return;
+	}
+
 	UCombatForgeCharacterState* CharacterState = Character->GetSharedCharacterState();
 	const FGameplayTag AbilityTag = GetPrimaryAbilityTag();
 	if (AbilityTag.IsValid())
@@ -189,13 +198,22 @@ void UCombatForgeGameplayAbility::TryBeginAbility(const FGameplayAbilitySpecHand
 		Payload.AbilityTag = AbilityTag;
 		CharacterState->AddStateTag(AbilityTag);
 		// CF_LOG(TEXT("AbilityStarted %s"), *AbilityTag.ToString());
+		bEventPublished = true;
 		Character->SendEvent(CombatForgeTags::CombatForge_Event_AbilityStarted,
 			FConstStructView::Make(Payload), EventOrigin);
-		bEventPublished = true;
+		if (!IsActive())
+		{
+			return;
+		}
 	}
 
+	bStarted = true;
 	OnAbilityStarted(Character, TriggerEventData);
 
+	if (!IsActive())
+	{
+		return;
+	}
 	const FGameplayEventData EmptyEventData;
 	K2_OnAbilityStarted(Character, TriggerEventData != nullptr,
 		TriggerEventData != nullptr ? *TriggerEventData : EmptyEventData);

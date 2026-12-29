@@ -156,6 +156,13 @@ void UCombatForgeRecoveryAbility::StartRecoveryEffect()
 	UAbilitySystemComponent* AbilitySystemComponent = Character->GetAbilitySystemComponent();
 	RecoveryEffectHandle = AbilitySystemComponent->ApplyGameplayEffectToSelf(
 		RecoveryEffect, GetAbilityLevel(), AbilitySystemComponent->MakeEffectContext());
+
+	if (IsActive() && bUseDepletedRecovery && RecoveryEffect->DurationPolicy == EGameplayEffectDurationType::Instant
+		&& !IsDepleted() && !IsFullyRecovered())
+	{
+		bUseDepletedRecovery = false;
+		RestartRecoveryDelay();
+	}
 }
 
 void UCombatForgeRecoveryAbility::StopRecoveryEffect()

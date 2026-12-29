@@ -19,7 +19,10 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	UFUNCTION(BlueprintCallable, Category = "CombatForge|Time Dilation")
-	void RequestActorTimeDilation(const FCombatForgeTimeDilationRequest& Request);
+	int64 RequestActorTimeDilation(const FCombatForgeTimeDilationRequest& Request);
+
+	UFUNCTION(BlueprintCallable, Category = "CombatForge|Time Dilation")
+	void CancelActorTimeDilation(int64 Handle);
 
 	UFUNCTION(BlueprintCallable, Category = "CombatForge|Time Dilation")
 	void ClearActorTimeDilation();
@@ -66,17 +69,17 @@ protected:
 private:
 	void RemoveAppliedVisualShakeOffset();
 	void UpdateTickEnabled();
+	void RefreshTimeDilation();
 
-	double EndRealTimeSeconds = 0.0;
+	FCombatForgeTimeDilationStack Requests;
 	float OriginalCustomTimeDilation = 1.0f;
-	double VisualShakeStartRealTimeSeconds = 0.0;
-	double VisualShakeEndRealTimeSeconds = 0.0;
+	double VisualShakeStartTime = 0.0;
+	double VisualShakeEndTime = 0.0;
 	float VisualShakeAmplitude = 0.0f;
 	float VisualShakeFrequency = 0.0f;
 	int32 VisualShakePriority = 0;
 	FVector AppliedVisualShakeOffset = FVector::ZeroVector;
-	double VisualFreezeEndRealTimeSeconds = 0.0;
-	float VisualFreezeRestoreTimeDilation = 1.0f;
+	double VisualFreezeEndTime = 0.0;
 	int32 VisualFreezePriority = 0;
 
 	UPROPERTY(Transient)

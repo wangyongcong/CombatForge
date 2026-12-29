@@ -89,7 +89,7 @@ protected:
 	void K2_OnAbilityStarted(ACombatForgeCharacter* Character, bool bTriggeredByEvent,
 		const FGameplayEventData& TriggerEventData);
 
-	/** Called immediately before the ability ends. Character is guaranteed to be valid. */
+	/** Called only for an activation that reached OnAbilityStarted. Character is guaranteed to be valid. */
 	virtual void OnAbilityEnding(ACombatForgeCharacter* Character, bool bWasCancelled);
 
 	// GAS may clear or replace the avatar before the activation is cleaned up.
@@ -106,5 +106,6 @@ private:
 	void CleanupAbilityState(ACombatForgeCharacter* Character, bool bWasCancelled);
 
 	mutable FGameplayTagContainer GenericCooldownTags;
+	bool bStarted = false;
 	bool bEventPublished = false;
 };

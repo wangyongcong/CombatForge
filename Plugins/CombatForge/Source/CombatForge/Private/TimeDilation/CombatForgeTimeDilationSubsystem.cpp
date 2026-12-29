@@ -12,11 +12,9 @@ void UCombatForgeTimeDilationSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	const UWorld* World = GetWorld();
-	if (World != nullptr && bGlobalTimeDilationActive
-		&& World->GetRealTimeSeconds() >= EndRealTimeSeconds)
+	if (bGlobalTimeDilationActive)
 	{
-		ClearGlobalTimeDilation();
+		RefreshTimeDilation();
 	}
 }
 
@@ -32,58 +30,47 @@ void UCombatForgeTimeDilationSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
-void UCombatForgeTimeDilationSubsystem::RequestGlobalTimeDilation(const FCombatForgeTimeDilationRequest& Request)
+int64 UCombatForgeTimeDilationSubsystem::RequestGlobalTimeDilation(const FCombatForgeTimeDilationRequest& Request)
 {
-	UWorld* World = GetWorld();
-	if (World == nullptr || Request.Duration <= 0.0f)
+	if (Request.Duration <= 0.f)
 	{
-		return;
+		return 0;
 	}
 
-	const float RequestedTimeScale = FMath::Clamp(Request.TimeScale, 0.001f, 1.0f);
-	bool bReplaceEndTime = false;
-	if (!bGlobalTimeDilationActive)
-	{
-		const AWorldSettings* WorldSettings = World->GetWorldSettings();
-		OriginalGlobalTimeDilation = WorldSettings != nullptr ? WorldSettings->TimeDilation : 1.0f;
-		ActivePriority = Request.Priority;
-		ActiveTimeScale = RequestedTimeScale;
-		UGameplayStatics::SetGlobalTimeDilation(World, RequestedTimeScale);
-		bGlobalTimeDilationActive = true;
-		bReplaceEndTime = true;
-	}
-	else if (Request.Priority > ActivePriority)
-	{
-		ActivePriority = Request.Priority;
-		ActiveTimeScale = RequestedTimeScale;
-		UGameplayStatics::SetGlobalTimeDilation(World, RequestedTimeScale);
-		bReplaceEndTime = true;
-	}
-	else if (Request.Priority == ActivePriority && RequestedTimeScale < ActiveTimeScale)
-	{
-		ActiveTimeScale = RequestedTimeScale;
-		UGameplayStatics::SetGlobalTimeDilation(World, RequestedTimeScale);
-	}
+	const int64 Handle = Requests.Add(Request, GetWorld()->GetAudioTimeSeconds());
+	RefreshTimeDilation();
+	return Handle;
+}
 
-	if (Request.Priority >= ActivePriority)
-	{
-		const double RequestedEndTime = World->GetRealTimeSeconds() + Request.Duration;
-		EndRealTimeSeconds = bReplaceEndTime
-			? RequestedEndTime
-			: FMath::Max(EndRealTimeSeconds, RequestedEndTime);
-	}
+void UCombatForgeTimeDilationSubsystem::CancelGlobalTimeDilation(int64 Handle)
+{
+	Requests.Remove(Handle);
+	RefreshTimeDilation();
 }
 
 void UCombatForgeTimeDilationSubsystem::ClearGlobalTimeDilation()
 {
-	UWorld* World = GetWorld();
-	if (World != nullptr && bGlobalTimeDilationActive)
+	Requests.Reset();
+	if (bGlobalTimeDilationActive)
 	{
-		UGameplayStatics::SetGlobalTimeDilation(World, OriginalGlobalTimeDilation);
+		RefreshTimeDilation();
 	}
+}
 
-	bGlobalTimeDilationActive = false;
-	ActiveTimeScale = 1.0f;
-	ActivePriority = 0;
-	EndRealTimeSeconds = 0.0;
+void UCombatForgeTimeDilationSubsystem::RefreshTimeDilation()
+{
+	UWorld* World = GetWorld();
+	const bool bWasActive = bGlobalTimeDilationActive;
+	const float PreviousScale = ActiveTimeScale;
+	// World audio time advances by the undilated simulation delta only while unpaused.
+	bGlobalTimeDilationActive = Requests.Resolve(World->GetAudioTimeSeconds(), ActiveTimeScale, ActivePriority);
+	if (!bWasActive && bGlobalTimeDilationActive)
+	{
+		OriginalGlobalTimeDilation = World->GetWorldSettings()->TimeDilation;
+	}
+	if (bWasActive != bGlobalTimeDilationActive || PreviousScale != ActiveTimeScale)
+	{
+		UGameplayStatics::SetGlobalTimeDilation(World, bGlobalTimeDilationActive ? ActiveTimeScale : OriginalGlobalTimeDilation);
+		OnGlobalScaleChanged.Broadcast();
+	}
 }

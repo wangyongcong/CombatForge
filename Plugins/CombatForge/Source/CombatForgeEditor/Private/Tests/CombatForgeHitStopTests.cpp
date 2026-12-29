@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/PlayerState.h"
 #include "GameFramework/WorldSettings.h"
 #include "Misc/AutomationTest.h"
 #include "TimeDilation/CombatForgeTimeDilationComponent.h"
@@ -314,6 +315,66 @@ bool FCombatForgeVisualHitStopShakeTest::RunTest(const FString& Parameters)
 		FMath::IsNearlyEqual(Character->CustomTimeDilation, 0.2f));
 	Component->ClearActorTimeDilation();
 
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCombatForgeNestedTimeTest, "CombatForge.HitStop.PauseAndStacking",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCombatForgeNestedTimeTest::RunTest(const FString& Parameters)
+{
+	CombatForgeHitStopTests::FScopedTestWorld TestWorld;
+	UWorld* World = TestWorld.Get();
+	auto* Actor = World->SpawnActor<ACharacter>();
+	auto* Local = NewObject<UCombatForgeTimeDilationComponent>(Actor);
+	Local->RegisterComponent();
+	auto* Global = World->GetSubsystem<UCombatForgeTimeDilationSubsystem>();
+	auto* Settings = World->GetWorldSettings();
+	FCombatForgeTimeDilationRequest Request;
+	Request.Duration = 0.1f;
+	Request.TimeScale = 0.3f;
+	Local->RequestActorTimeDilation(Request);
+	Global->RequestGlobalTimeDilation(Request);
+	Request.Duration = 0.02f;
+	Request.TimeScale = 0.001f;
+	Request.Priority = 1;
+	Local->RequestActorTimeDilation(Request);
+	Global->RequestGlobalTimeDilation(Request);
+	Local->RequestVisualHitStopFreeze(0.01f, 1);
+	Local->RequestVisualHitStopShake(2.f, 10.f, 0.01f, 1);
+	auto Tick = [&](float Seconds)
+	{
+		World->Tick(LEVELTICK_All, Seconds);
+		Global->Tick(Seconds);
+		Local->TickComponent(Seconds, LEVELTICK_All, nullptr);
+	};
+	Settings->SetPauserPlayerState(World->SpawnActor<APlayerState>());
+	Tick(0.2f);
+	TestTrue(TEXT("Test world is paused"), World->IsPaused());
+	TestTrue(TEXT("Pause preserves freeze and shake"), Local->IsVisualHitStopFreezeActive() && Local->IsVisualHitStopShakeActive());
+	TestTrue(TEXT("Pause preserves global request"), FMath::IsNearlyEqual(Settings->TimeDilation, 0.001f));
+	Settings->SetPauserPlayerState(nullptr);
+	Tick(0.015f);
+	TestFalse(TEXT("Visual freeze ends first"), Local->IsVisualHitStopFreezeActive());
+	TestTrue(TEXT("Nested hitstop retains a safe combined scale"), Settings->TimeDilation * Actor->CustomTimeDilation >= 0.001f);
+	Tick(0.015f);
+	TestTrue(TEXT("Actor resumes underlying request"), FMath::IsNearlyEqual(Actor->CustomTimeDilation, 0.3f));
+	TestTrue(TEXT("Global resumes underlying request"), FMath::IsNearlyEqual(Settings->TimeDilation, 0.3f));
+	Tick(0.08f);
+	TestFalse(TEXT("Both original deadlines expire"), Local->IsActorTimeDilationActive() || Global->IsGlobalTimeDilationActive());
+
+	Request.TimeScale = 0.2f;
+	const int64 LocalHandle = Local->RequestActorTimeDilation(Request);
+	Request.TimeScale = 0.001f;
+	const int64 Stronger = Local->RequestActorTimeDilation(Request);
+	const int64 GlobalHandle = Global->RequestGlobalTimeDilation(Request);
+	TestTrue(TEXT("Global floor updates active actors immediately"), FMath::IsNearlyEqual(Actor->CustomTimeDilation, 1.f));
+	Global->CancelGlobalTimeDilation(GlobalHandle);
+	TestTrue(TEXT("Equal priority keeps strongest slowdown"), FMath::IsNearlyEqual(Actor->CustomTimeDilation, 0.001f));
+	Local->CancelActorTimeDilation(Stronger);
+	TestTrue(TEXT("Cancel reveals weaker slowdown"), FMath::IsNearlyEqual(Actor->CustomTimeDilation, 0.2f));
+	Local->CancelActorTimeDilation(LocalHandle);
+	TestFalse(TEXT("Last handle releases actor"), Local->IsActorTimeDilationActive());
 	return true;
 }
 

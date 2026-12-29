@@ -103,7 +103,11 @@ void UCombatForgeTargetSensorComponent::HandleEndOverlap(UPrimitiveComponent* Ov
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
 {
 	// CF_LOG(TEXT("OVERLAP END: %s.%s"), *OtherActor->GetActorNameOrLabel(), *OtherComp->GetPathName());
-	RemoveCandidate(OtherActor);
+	// UE removes this body from the sensor's overlap list before broadcasting EndOverlap.
+	if (!IsOverlappingActor(OtherActor))
+	{
+		RemoveCandidate(OtherActor);
+	}
 }
 
 void UCombatForgeTargetSensorComponent::HandleCandidateDestroyed(AActor* DestroyedActor)
@@ -113,7 +117,7 @@ void UCombatForgeTargetSensorComponent::HandleCandidateDestroyed(AActor* Destroy
 
 void UCombatForgeTargetSensorComponent::RefreshCandidates()
 {
-	TSet<AActor*> OverlappingActors;
+	TArray<AActor*> OverlappingActors;
 	GetOverlappingActors(OverlappingActors);
 	for (AActor* OverlappingActor : OverlappingActors)
 	{
@@ -128,7 +132,18 @@ void UCombatForgeTargetSensorComponent::AddCandidate(AActor* Candidate)
 		return;
 	}
 
-	Candidates.Add(Candidate);
+	const int32 Index = Candidates.IndexOfByPredicate([Candidate](const TWeakObjectPtr<AActor>& Entry)
+	{
+		const AActor* Other = Entry.Get();
+		if (!Other)
+		{
+			return false;
+		}
+		return Candidate->GetFName() == Other->GetFName()
+			? Candidate->GetPathName() < Other->GetPathName()
+			: Candidate->GetFName().LexicalLess(Other->GetFName());
+	});
+	Candidates.Insert(Candidate, Index == INDEX_NONE ? Candidates.Num() : Index);
 	Candidate->OnDestroyed.AddDynamic(this, &UCombatForgeTargetSensorComponent::HandleCandidateDestroyed);
 }
 

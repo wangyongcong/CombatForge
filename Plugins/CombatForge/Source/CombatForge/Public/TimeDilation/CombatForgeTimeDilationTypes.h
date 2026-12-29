@@ -38,13 +38,59 @@ struct COMBATFORGE_API FCombatForgeTimeDilationRequest
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Time Dilation", meta = (ClampMin = "0.001", UIMin = "0.001", UIMax = "1.0"))
 	float TimeScale = 1.0f;
 
-	/** Duration in real, undilated seconds. */
+	/** Duration in unpaused, undilated seconds. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Time Dilation", meta = (ClampMin = "0.0", UIMin = "0.0"))
 	float Duration = 0.0f;
 
-	/** Higher-priority requests replace lower-priority requests already in progress. */
+	/** Higher priority wins, then the smallest scale. Each request keeps its own deadline. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Time Dilation")
 	int32 Priority = 0;
+};
+
+struct FCombatForgeTimeDilationStack
+{
+	static constexpr float MinScale = 0.001f;
+
+	int64 Add(const FCombatForgeTimeDilationRequest& Request, double Now)
+	{
+		Entries.Add({++LastHandle, Now + Request.Duration, FMath::Clamp(Request.TimeScale, MinScale, 1.f), Request.Priority});
+		return LastHandle;
+	}
+
+	void Remove(int64 Handle)
+	{
+		Entries.RemoveAllSwap([Handle](const FEntry& Entry) { return Entry.Handle == Handle; }, EAllowShrinking::No);
+	}
+
+	void Reset() { Entries.Reset(); }
+
+	bool Resolve(double Now, float& Scale, int32& Priority)
+	{
+		Entries.RemoveAllSwap([Now](const FEntry& Entry) { return Entry.EndTime <= Now; }, EAllowShrinking::No);
+		Scale = 1.f;
+		Priority = Entries.IsEmpty() ? 0 : MIN_int32;
+		for (const FEntry& Entry : Entries)
+		{
+			if (Entry.Priority > Priority || (Entry.Priority == Priority && Entry.Scale < Scale))
+			{
+				Priority = Entry.Priority;
+				Scale = Entry.Scale;
+			}
+		}
+		return !Entries.IsEmpty();
+	}
+
+private:
+	struct FEntry
+	{
+		int64 Handle;
+		double EndTime;
+		float Scale;
+		int32 Priority;
+	};
+
+	TArray<FEntry, TInlineAllocator<4>> Entries;
+	int64 LastHandle = 0;
 };
 
 /** Target-mesh shake played for a confirmed authored impact. It never moves the actor or collision capsule. */
@@ -61,7 +107,7 @@ struct COMBATFORGE_API FCombatForgeVisualShakeRequest
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Visual Shake", meta = (ClampMin = "0.0", Units = "Hz"))
 	float Frequency = 32.0f;
 
-	/** Shake duration in real, undilated seconds. */
+	/** Shake duration in unpaused, undilated seconds. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Visual Shake", meta = (ClampMin = "0.0", Units = "s"))
 	float Duration = 0.12f;
 
@@ -76,7 +122,7 @@ struct COMBATFORGE_API FCombatForgeVisualFreezeRequest
 {
 	GENERATED_BODY()
 
-	/** Freeze duration in real, undilated seconds. An active hit stop slowdown resumes afterwards. */
+	/** Freeze duration in unpaused, undilated seconds. An active hit stop slowdown resumes afterwards. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Visual Freeze", meta = (ClampMin = "0.0", Units = "s"))
 	float Duration = 0.12f;
 

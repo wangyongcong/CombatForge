@@ -36,6 +36,10 @@ For example, a roll press emits `CombatForge.Event.Roll`. An eligible state can 
 
 Pending input and accepted combo input have distinct lifetimes. Shawarma's buffered handler accepts a tag during the input window and places it in the shared character's FIFO. During the transition window, Attack drains accepted tags until a mapped chain ability starts or the queue empties. An ability handler can also defer activation until Fall. Reworking these rules and retrying early commands are deferred until baseline verification.
 
+## Target sensing
+
+The sensor lists each target once in lexical actor-name order, using the full path to break equal names across levels. An overlap ending removes a target only when UE reports no remaining body on that actor overlapping the sensor. Destruction and sensor shutdown clear the corresponding entries immediately.
+
 ## Ability spawning
 
 `UCombatForgeMeleeAbility` and `UCombatForgeSummonAbility` inherit `UCombatForgeSpawnerAbility`. A montage gameplay event matching `SpawnGameplayEventTag` starts a fresh copy of each Melee spawner. Summon listens for `SummonGameplayEventTag` and accepts only the first event unless `bSummonOnEveryEvent` is enabled. Without a montage, Summon starts immediately.
@@ -43,6 +47,18 @@ Pending input and accepted combo input have distinct lifetimes. Shawarma's buffe
 Copies have independent timers and caps. Actors implementing `ICombatForgeSummonedEntityInterface` receive `OnSummoned` with a zero-based index shared across all copies in the activation. Ending the ability, losing its avatar or ending play on its character stops the listener and runtime copies. Timed spawners release their timers and actor destruction callbacks. Melee leaves its projectiles alive. Summon applies its configured end action once, either at hold completion or during cleanup.
 
 `UCombatForgeGameplayAbility` keeps a weak reference to the character that started each activation so cleanup removes state tags from that character even if GAS has cleared or replaced its avatar.
+
+The native ending callback runs only for an activation that reached the native start callback. Summon skips destroyed actors during cleanup. If an instant depleted recovery effect restores a resource above zero but below its maximum, normal recovery takes over after its configured delay.
+
+## Animation windows
+
+Movement Mode applies its authored end mode only while the movement component still reports the authored begin mode. A later change to a different mode takes precedence. Apply Effect removes one stack from the GAS handle returned for that mesh and notify instance. A branching point uses the montage instance ID.
+
+## Hitstop and slow motion
+
+Actor and global requests each return a handle scoped to the receiving component or subsystem. Cancel releases just that handle. Clear releases all requests in that scope. Higher priority wins, then the lower time scale. Overridden requests keep their original deadlines. Visual freeze overlays actor slowdown. The combined global and actor scale has a floor of 0.001 for CombatForge requests.
+
+Slowdown, freeze and shake durations use the world's unpaused, undilated simulation time. Input windows still follow character time.
 
 ## Ground locomotion
 
